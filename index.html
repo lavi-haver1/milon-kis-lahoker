@@ -2731,7 +2731,8 @@ var ICONS={
  weight:'<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 7.2h6"/>',
  sleep:'<path d="M20 13.2A8.6 8.6 0 1 1 10.8 4a7 7 0 0 0 9.2 9.2z"/>',
  examdates:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
- gear:'<rect x="3" y="8" width="18" height="12.5" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v2M3 13.2h18"/>'
+ gear:'<rect x="3" y="8" width="18" height="12.5" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v2M3 13.2h18"/>',
+ madadim:'<path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 15.5 16 10"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><path d="M3 20h18"/>'
 };
 function icon(id,size){
  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[id]||"")+'</svg>';
@@ -2754,6 +2755,13 @@ var CATS=[
    {k:"sets",label:"סטים",type:"number",min:1,max:50,step:1,ph:"למשל: 4"},
    {k:"reps",label:"חזרות בסט",type:"number",min:1,max:500,step:1,ph:"למשל: 10"},
    {k:"kg",label:"משקל (ק״ג, לא חובה)",type:"number",min:0,max:500,step:0.5,ph:"למשל: 60"},
+   {k:"note",label:"הערה (לא חובה)",type:"text",ph:""}]},
+ {id:"madadim",title:"מבחן מדדים",bg:"#e6f5ec",fg:"#0c6b3c",dateLabel:"תאריך המבחן",addLabel:"הוספת תוצאת מדדים",
+  fields:[
+   {k:"sex",label:"טבלה",type:"select",options:["גבר","אישה"]},
+   {k:"score",label:"ציון סופי (0–100)",type:"number",req:1,min:0,max:100,step:1,ph:"למשל: 72"},
+   {k:"result",label:"תוצאה (מתחת ל־65 נכשל)",type:"select",options:["עובר","נכשל"]},
+   {k:"detail",label:"פירוט (ריצה, משיכה, שכיבות)",type:"text",ph:"למשל: ריצה 9:26 · חתירה 16 · שכיבות 16"},
    {k:"note",label:"הערה (לא חובה)",type:"text",ph:""}]},
  {id:"diary",title:"יומן",bg:"#f1e8fa",fg:"#6d28a8",dateLabel:"תאריך",addLabel:"כתיבה ביומן",
   fields:[
@@ -2947,6 +2955,7 @@ function recTitle(id,r){
   case "study":return r.topic+" — "+trimNum(num(r.hours)||0)+" שעות";
   case "weight":return trimNum(num(r.kg)||0)+" ק״ג";
   case "sleep":return trimNum(num(r.hours)||0)+" שעות שינה";
+  case "madadim":{var ms=num(r.score)||0;return "ציון "+trimNum(ms)+" — "+(ms>=65?"עובר":"נכשל")}
  }
  return "";
 }
@@ -2984,6 +2993,10 @@ function recSub(id,r){
  if(id==="gear"&&r.qty)parts.push("כמות: "+r.qty);
  if(id==="goals"&&r.done)parts.push("הושגה ✓");
  if(id==="tasks"&&r.done)parts.push("בוצעה ✓");
+ if(id==="madadim"){
+  if(r.sex)parts.push("טבלת "+(r.sex==="אישה"?"נשים":"גברים"));
+  if(r.detail)parts.push(r.detail);
+ }
  if(r.note)parts.push(r.note);
  return parts.join(" · ");
 }
@@ -2996,6 +3009,14 @@ function statLine(id){
   list.forEach(function(r){var s=num(r.score)||0;sum+=s;if(s>best)best=s});
   parts.push("ממוצע "+Math.round(sum/list.length));
   parts.push("הכי גבוה "+best);
+ }
+ if(id==="madadim"){
+  var bestM=0,passM=0;
+  list.forEach(function(r){var sc=num(r.score)||0;if(sc>bestM)bestM=sc;if(sc>=65)passM++});
+  var lastM=num(list[0].score)||0;
+  parts.push("אחרון: "+trimNum(lastM)+" ("+(lastM>=65?"עובר":"נכשל")+")");
+  parts.push("הכי גבוה "+trimNum(bestM));
+  parts.push("עובר ב־"+passM+" מתוך "+list.length);
  }
  if(id==="run"){
   var km=0;list.forEach(function(r){km+=num(r.km)||0});
@@ -3213,7 +3234,10 @@ function renderCat(id){
  var stat=statLine(id);
  if(stat)h+='<div class="pf-stat">'+esc(stat)+"</div>";
  if(view.formOpen)h+=formHtml(cat,editRec);
- else h+='<button type="button" class="pf-newbtn" data-pf="form-open">+ '+esc(cat.addLabel)+"</button>";
+ else{
+  if(id==="madadim")h+='<button type="button" class="pf-newbtn" data-pf="open-madadim" style="background:var(--grn)">פתיחת מחשבון מבחן מדדים</button>';
+  h+='<button type="button" class="pf-newbtn" data-pf="form-open">+ '+esc(cat.addLabel)+"</button>";
+ }
  if(!list.length&&!view.formOpen){
   h+='<div class="pf-empty">אין עדיין רשומות בקטגוריה הזו.<br>לחצו על הכפתור למעלה והוסיפו את הראשונה.</div>';
  }
@@ -3289,6 +3313,7 @@ function onSubmit(ev){
   }
  }
  if(id==="run"&&parseTimeSec(vals.time)==null)return fail("זמן הריצה — כתבו כמו 14:30 (דקות:שניות).");
+ if(id==="madadim")vals.result=(num(vals.score)||0)>=65?"עובר":"נכשל";
  if(!data.records[id])data.records[id]=[];
  if(view.editId){
   var rec=null;
@@ -3382,6 +3407,9 @@ inner.addEventListener("click",function(ev){
   case "open-cat":
    view={name:"cat",cat:btn.dataset.cat,formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:view.pickerOpen,msg:""};
    render();break;
+  case "open-madadim":
+   if(typeof window.openMadadim==="function")window.openMadadim();
+   break;
   case "form-open":view.formOpen=true;view.editId=null;view.msg="";view.confirmDel=null;render();
    var fi=inner.querySelector("#pfForm [data-k]:not([data-k='date'])")||inner.querySelector("#pfForm [data-k]");
    if(fi)fi.focus();
@@ -3483,6 +3511,32 @@ function setTabOn(on){
  });
  if(!on)prevTab=null;
 }
+/* שמירת תוצאת מבחן מדדים מהמחשבון לתיק האישי (מוסיף את
+   הקטגוריה לתיק אם עוד לא נוספה). נשמר במכשיר בלבד. */
+window.saveMadadimRecord=function(rec){
+ if(!rec||!rec.date)return false;
+ if(data.cats.indexOf("madadim")<0)data.cats.push("madadim");
+ if(!data.records.madadim)data.records.madadim=[];
+ var sc=num(rec.score)||0;
+ data.records.madadim.push({id:uid(),date:String(rec.date),created:Date.now(),
+  sex:String(rec.sex||""),score:sc,result:sc>=65?"עובר":"נכשל",
+  detail:String(rec.detail||"")});
+ save();
+ if(!overlay.hidden&&view.name==="cat"&&view.cat==="madadim"){
+  view.msg="תוצאת המדדים נשמרה בתיק ✓";render();
+ }
+ return true;
+};
+window.openPersonalMadadim=function(){
+ if(!document.documentElement.classList.contains("gate-approved"))return;
+ if(data.cats.indexOf("madadim")<0){data.cats.push("madadim");save()}
+ arrangeMode=false;
+ view={name:"cat",cat:"madadim",formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:false,msg:""};
+ overlay.hidden=false;
+ document.body.classList.add("pf-open");
+ setTabOn(true);
+ render();
+};
 window.openPersonalFile=function(){
  if(!document.documentElement.classList.contains("gate-approved"))return;
  arrangeMode=false;
@@ -3521,5 +3575,409 @@ var sc=document.createElement('script');sc.onerror=function(){err('אין חיב
 sc.src=U+'?action=redeem&code='+encodeURIComponent(code)+'&callback=__ghCb';document.body.appendChild(sc);};
 })();
 </script>
+
+<style>
+/* ===== מבחן מדדים: מחשבון ציון לפי טבלאות ההישג + כפתור בבית ===== */
+.md-home-btn{display:flex;align-items:center;gap:16px;width:100%;text-align:right;background:var(--grnbg);border:1.5px solid #bfe3cf;border-radius:24px;padding:20px 22px;margin-top:16px;box-shadow:var(--shadow);font-family:inherit;cursor:pointer;color:var(--ink)}
+.md-home-btn:hover{border-color:var(--grn)}
+.md-home-btn .md-hico{flex:0 0 auto;width:58px;height:58px;border-radius:18px;background:var(--card);color:var(--grn);display:grid;place-items:center}
+.md-home-btn .md-htitle{display:block;font-size:26px;font-weight:900;line-height:1.15;color:var(--navy)}
+.md-home-btn .md-hdesc{display:block;color:var(--mut);font-size:15.5px;line-height:1.45;margin-top:3px}
+.md-home-btn .md-hfoot{margin-inline-start:auto;flex:0 0 auto;font-weight:900;color:var(--grn);font-size:17px;white-space:nowrap}
+@media(max-width:640px){.md-home-btn{padding:17px 16px;gap:13px;border-radius:20px}.md-home-btn .md-hico{width:52px;height:52px;border-radius:16px}.md-home-btn .md-htitle{font-size:23px}.md-home-btn .md-hfoot{display:none}}
+html.gate-locked .md-home-btn,html[data-hatch-view="widget"] .md-home-btn,body.mem-dark .md-home-btn{display:none!important}
+.md-overlay{position:fixed;inset:0;z-index:95;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.md-overlay[hidden]{display:none}
+body.md-open{overflow:hidden}
+.md-inner{max-width:820px;margin:0 auto;padding:18px 18px calc(44px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.md-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.md-head h2{margin:0;font-size:27px;font-weight:900;color:var(--ink);line-height:1.2}
+.md-back{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:0;background:var(--solid);color:#fff;border-radius:14px;padding:11px 18px;font-weight:900;font-size:16px;font-family:inherit;cursor:pointer;min-height:50px}
+.md-sub{color:var(--mut);font-size:15.5px;margin:2px 0 18px;line-height:1.55}
+.md-sub b{color:var(--ink)}
+.md-card{background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);margin-bottom:16px}
+.md-card h3{margin:0 0 12px;font-size:19px;font-weight:900;color:var(--navy)}
+.md-seg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.md-seg button{border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:16px;padding:15px 10px;font-size:19px;font-weight:900;font-family:inherit;cursor:pointer;min-height:60px}
+.md-seg button.on{border-color:var(--grn);background:var(--grnbg);color:var(--grn)}
+.md-seg.small button{font-size:16.5px;min-height:54px;padding:11px 8px}
+.md-field{margin-bottom:16px}
+.md-field:last-child{margin-bottom:2px}
+.md-field>label{display:block;font-weight:900;font-size:16.5px;margin-bottom:7px;color:var(--ink)}
+.md-field .md-hint{color:var(--mut);font-weight:700;font-size:14px}
+.md-time{display:flex;align-items:center;gap:9px;direction:ltr;justify-content:flex-end}
+.md-time .md-tbox{display:flex;flex-direction:column;align-items:center;gap:3px}
+.md-time .md-tbox span{font-size:13px;font-weight:800;color:var(--mut)}
+.md-time input{width:92px;text-align:center;border:1.5px solid var(--line);border-radius:13px;padding:11px 8px;font-size:21px;font-weight:900;font-family:inherit;background:#fff;color:var(--ink);min-height:56px;font-variant-numeric:tabular-nums}
+.md-time .md-colon{font-size:24px;font-weight:900;color:var(--mut);padding-bottom:20px}
+.md-reps{display:flex;align-items:center;gap:10px}
+.md-reps input{width:130px;text-align:center;border:1.5px solid var(--line);border-radius:13px;padding:11px 8px;font-size:21px;font-weight:900;font-family:inherit;background:#fff;color:var(--ink);min-height:56px;font-variant-numeric:tabular-nums}
+.md-reps .md-unit{font-weight:800;color:var(--mut);font-size:15.5px}
+.md-field input:focus,.md-date:focus{outline:2px solid var(--blu);outline-offset:1px;border-color:var(--blu)}
+.md-err{color:var(--red);font-weight:800;font-size:15px;margin:10px 0 0}
+.md-err[hidden]{display:none}
+.md-rows{display:grid;gap:10px;margin-bottom:16px}
+.md-row{display:flex;align-items:center;gap:12px;background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:12px 15px}
+.md-row .md-rname{flex:1;min-width:0;font-weight:900;font-size:16.5px;line-height:1.35}
+.md-row .md-rname .md-rsub{display:block;color:var(--mut);font-weight:700;font-size:14px;margin-top:1px}
+.md-row .md-rpts{flex:0 0 auto;text-align:center;background:var(--blubg);color:var(--navy);border-radius:13px;padding:7px 14px;font-weight:900;font-size:19px;font-variant-numeric:tabular-nums}
+.md-row .md-rpts small{display:block;font-size:11.5px;font-weight:800;color:var(--mut)}
+.md-row.below .md-rpts{background:var(--redbg);color:var(--red)}
+.md-below{display:inline-block;background:var(--redbg);color:var(--red);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:900;margin-inline-start:6px;vertical-align:2px}
+.md-total{text-align:center;border-radius:20px;padding:20px 16px;border:1.5px solid var(--line);background:var(--bg)}
+.md-total .md-score{font-size:58px;font-weight:900;line-height:1;color:var(--navy);font-variant-numeric:tabular-nums}
+.md-total .md-score small{font-size:22px;color:var(--mut);font-weight:800}
+.md-total .md-verdict{font-size:27px;font-weight:900;margin-top:6px}
+.md-total .md-tnote{color:var(--mut);font-weight:800;font-size:15px;margin-top:4px;line-height:1.5}
+.md-total.pass{background:var(--grnbg);border-color:#bfe3cf}
+.md-total.pass .md-verdict{color:var(--grn)}
+.md-total.fail{background:var(--redbg);border-color:#f3c6c1}
+.md-total.fail .md-verdict{color:var(--red)}
+.md-save-row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin-top:16px}
+.md-date{border:1.5px solid var(--line);border-radius:14px;padding:11px 13px;font-size:16.5px;font-family:inherit;background:#fff;color:var(--ink);min-height:56px}
+.md-save{flex:1 1 220px;border:0;background:var(--grn);color:#fff;border-radius:14px;padding:13px 20px;font-size:17px;font-weight:900;font-family:inherit;cursor:pointer;min-height:56px}
+.md-save:disabled{background:var(--chip);color:var(--mut);cursor:default}
+.md-reset{border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:14px;padding:13px 20px;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer;min-height:56px}
+.md-msg{background:var(--grnbg);border:1.5px solid #bfe3cf;color:var(--grn);border-radius:14px;padding:11px 16px;font-weight:800;font-size:15.5px;margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.md-msg[hidden]{display:none}
+.md-msg button{border:0;background:var(--grn);color:#fff;border-radius:11px;padding:9px 16px;font-weight:900;font-size:15px;font-family:inherit;cursor:pointer;min-height:44px;margin-inline-start:auto}
+.md-tables{margin-top:4px}
+.md-tables summary{font-weight:900;font-size:16.5px;color:var(--blu);cursor:pointer;padding:8px 2px;min-height:44px}
+.md-tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:8px}
+.md-tgrid h4{margin:0 0 7px;font-size:15.5px;font-weight:900;color:var(--navy)}
+.md-tgrid table{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
+.md-tgrid th,.md-tgrid td{border:1px solid var(--line);padding:5px 9px;text-align:center;background:#fff}
+.md-tgrid th{background:var(--chip);color:var(--navy);font-weight:900}
+.md-foot{color:var(--mut);font-size:14px;line-height:1.6;margin:2px 2px 0}
+@media print{.md-overlay,.md-home-btn{display:none!important}}
+</style>
+<div class="md-overlay" id="mdOverlay" hidden role="dialog" aria-modal="true" aria-label="מבחן מדדים">
+<div class="md-inner" id="mdInner"></div>
+</div>
+<script>
+/* ===== מבחן מדדים =====
+   חישוב ציון לפי טבלאות הישג שוטרים/שוטרות במגזר הייעודי
+   (מעודכן 3.7.2025): ריצת 2 ק״מ עד 50 נק׳, מבדק משיכה עד 25,
+   מבדק דחיפה (שכיבות סמיכה עם ניתוק ידיים) עד 25. סה״כ 100,
+   מתחת ל־65 נכשל. גברים בוחרים מבדק משיכה אחד: עליות מתח
+   (עד גיל 44) או חתירה ברצועות כוח; נשים: חתירה ברצועות כוח.
+   הישג מתחת למינימום הטבלה = 0 נק׳ לרכיב. התוצאה נשמרת,
+   לפי בחירת המשתמש, בקטגוריית ״מבחן מדדים״ בתיק האישי —
+   במכשיר בלבד, בלי שום חיבור חיצוני. */
+(function(){
+"use strict";
+if(document.documentElement.dataset.hatchView==="widget")return;
+
+/* [ניקוד, זמן מרבי בשניות] — מהגבוה לנמוך */
+var RUN={
+ m:[[50,440],[49,445],[48,450],[47,454],[46,460],[45,470],[44,480],[43,488],[42,500],[41,510],[40,520],[39,532],[38,548],[37,566],[36,584],[35,604],[34,626],[33,648],[32,672],[31,694],[30,714],[29,735],[28,754],[27,773],[26,786],[25,806],[24,828],[23,850]],
+ f:[[50,540],[49,545],[48,550],[47,555],[46,565],[45,575],[44,585],[43,600],[42,615],[41,630],[40,650],[39,670],[38,690],[37,710],[36,730],[35,750],[34,770],[33,790],[32,810],[31,830],[30,850],[29,870],[28,890],[27,910],[26,930],[25,950],[24,970],[23,990]]
+};
+/* [ניקוד, חזרות מינימום] — מהגבוה לנמוך */
+var PULLUP_M=[[25,20],[24,18],[23,16],[22,14],[21,12],[20,10],[19,8],[18,6],[17,5],[16,4],[15,2],[7,1]];
+var ROW_M=[[25,40],[24,38],[23,36],[22,34],[21,32],[20,30],[19,28],[18,25],[17,22],[16,19],[15,16],[14,13],[13,10],[12,7],[11,4]];
+var ROW_F=[[25,24],[24,22],[23,20],[22,18],[21,16],[20,14],[19,12],[18,10],[17,8],[16,7],[15,6],[14,5],[13,4],[12,3],[11,2],[7,1]];
+var PUSH={
+ m:[[25,46],[24,43],[23,40],[22,37],[21,34],[20,31],[19,28],[18,25],[17,22],[16,19],[15,16],[14,13],[13,10],[12,7],[11,4]],
+ f:[[25,26],[24,24],[23,22],[22,20],[21,18],[20,16],[19,14],[18,12],[17,10],[16,8],[15,6],[14,5],[13,4],[12,3],[11,2]]
+};
+function runScore(sex,sec){
+ var t=RUN[sex];
+ for(var i=0;i<t.length;i++)if(sec<=t[i][1])return t[i][0];
+ return 0;
+}
+function repScore(table,reps){
+ for(var i=0;i<table.length;i++)if(reps>=table[i][1])return table[i][0];
+ return 0;
+}
+function pullTable(sex,pullType){
+ if(sex==="f")return ROW_F;
+ return pullType==="pullup"?PULLUP_M:ROW_M;
+}
+function pullName(sex,pullType){
+ if(sex==="f"||pullType!=="pullup")return "חתירה ברצועות כוח";
+ return "עליות מתח";
+}
+window.madadimScore={runScore:runScore,repScore:repScore,RUN:RUN,PULLUP_M:PULLUP_M,ROW_M:ROW_M,ROW_F:ROW_F,PUSH:PUSH};
+
+var overlay=document.getElementById("mdOverlay");
+var inner=document.getElementById("mdInner");
+if(!overlay||!inner)return;
+
+var PREF_KEY="hoker-madadim-prefs-v1";
+var state={sex:null,pullType:"row",runMin:"",runSec:"",pullReps:"",pushReps:"",date:"",saved:false,msg:""};
+try{
+ var prefs=JSON.parse(window.localStorage.getItem(PREF_KEY)||"null");
+ if(prefs&&(prefs.sex==="m"||prefs.sex==="f"))state.sex=prefs.sex;
+ if(prefs&&(prefs.pullType==="row"||prefs.pullType==="pullup"))state.pullType=prefs.pullType;
+}catch(e){}
+function savePrefs(){
+ try{window.localStorage.setItem(PREF_KEY,JSON.stringify({sex:state.sex,pullType:state.pullType}))}catch(e){}
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmtTime(sec){
+ var m=Math.floor(sec/60),s=sec%60;
+ return m+":"+(s<10?"0":"")+s;
+}
+function todayISO(){
+ var d=new Date(),m=d.getMonth()+1,day=d.getDate();
+ return d.getFullYear()+"-"+(m<10?"0":"")+m+"-"+(day<10?"0":"")+day;
+}
+function parseWhole(v){
+ if(v===""||v==null)return null;
+ var n=Number(v);
+ if(!isFinite(n)||n<0||Math.floor(n)!==n)return NaN;
+ return n;
+}
+function compute(){
+ var out={sex:state.sex,run:null,pull:null,push:null,total:null,err:"",complete:false};
+ if(!state.sex)return out;
+ var rMin=parseWhole(state.runMin),rSec=parseWhole(state.runSec);
+ if(isNaN(rMin)||isNaN(rSec))out.err="זמן הריצה — הזינו דקות ושניות במספרים שלמים.";
+ else if(rSec!=null&&rSec>59)out.err="שניות הריצה — בין 0 ל־59.";
+ else if(rMin!=null||rSec!=null){
+  var sec=(rMin||0)*60+(rSec||0);
+  if(sec<=0)out.err="זמן הריצה חייב להיות גדול מאפס.";
+  else out.run={sec:sec,score:runScore(state.sex,sec),max:50};
+ }
+ var pr=parseWhole(state.pullReps);
+ if(isNaN(pr))out.err=out.err||"חזרות המשיכה — הזינו מספר שלם.";
+ else if(pr!=null)out.pull={reps:pr,score:repScore(pullTable(state.sex,state.pullType),pr),max:25};
+ var pu=parseWhole(state.pushReps);
+ if(isNaN(pu))out.err=out.err||"שכיבות הסמיכה — הזינו מספר שלם.";
+ else if(pu!=null)out.push={reps:pu,score:repScore(PUSH[state.sex],pu),max:25};
+ if(out.run&&out.pull&&out.push&&!out.err){
+  out.complete=true;
+  out.total=out.run.score+out.pull.score+out.push.score;
+ }
+ return out;
+}
+function nextRunHint(sex,sec,score){
+ var t=RUN[sex],best=null;
+ for(var i=0;i<t.length;i++)if(t[i][0]>score&&(!best||t[i][0]<best[0]))best=t[i];
+ if(!best)return "הניקוד המרבי בריצה ✓";
+ return (score===0?"להיכנס לטבלה ("+best[0]+" נק׳) צריך עד ":"עוד "+(best[0]-score)+" נק׳ בריצה עד ")+fmtTime(best[1]);
+}
+function nextRepHint(table,reps,score){
+ var best=null;
+ for(var i=0;i<table.length;i++)if(table[i][0]>score&&(!best||table[i][0]<best[0]))best=table[i];
+ if(!best)return "הניקוד המרבי ברכיב ✓";
+ var need=best[1]-reps;
+ return (score===0?"להיכנס לטבלה ("+best[0]+" נק׳) צריך ":"עוד "+(best[0]-score)+" נק׳ ב־")+(score===0?best[1]:(need===1?"חזרה אחת":need+" חזרות"))+(score===0?" חזרות":"");
+}
+function rowHtml(name,sub,comp,hint){
+ var pts=(comp&&comp.score!=null)?comp.score:"—";
+ var below=comp&&comp.score===0;
+ return '<div class="md-row'+(below?" below":"")+'">'
+  +'<span class="md-rname">'+esc(name)+(below?'<span class="md-below">מתחת לטבלה</span>':"")
+  +'<span class="md-rsub">'+esc(sub)+(hint?" · "+esc(hint):"")+"</span></span>"
+  +'<span class="md-rpts">'+pts+"<small>מתוך "+(comp?comp.max:"")+" נק׳</small></span></div>";
+}
+function tableHtml(title,rows,isTime){
+ var h="<div><h4>"+esc(title)+"</h4><table><thead><tr><th>ניקוד</th><th>"+(isTime?"עד זמן":"מ־חזרות")+"</th></tr></thead><tbody>";
+ rows.forEach(function(r){
+  h+="<tr><td>"+r[0]+"</td><td>"+(isTime?fmtTime(r[1]):r[1])+"</td></tr>";
+ });
+ return h+"</tbody></table></div>";
+}
+function render(){
+ var sex=state.sex;
+ var h="";
+ h+='<div class="md-head"><button type="button" class="md-back" data-md="close">‹ חזרה</button><h2>מבחן מדדים</h2></div>';
+ h+='<p class="md-sub">מכניסים את התוצאות ומקבלים ציון לפי טבלאות ההישג במגזר הייעודי (מעודכן 3.7.2025): <b>ריצת 2 ק״מ עד 50 נק׳, משיכה עד 25, דחיפה עד 25</b>. סה״כ 100 — <b>מתחת ל־65 נכשל</b>, 65 ומעלה עובר.</p>';
+ h+='<div class="md-card"><h3>לפי איזו טבלה?</h3><div class="md-seg" role="group" aria-label="בחירת טבלה">'
+  +'<button type="button" data-md="sex" data-v="m" aria-pressed="'+(sex==="m")+'" class="'+(sex==="m"?"on":"")+'">גברים</button>'
+  +'<button type="button" data-md="sex" data-v="f" aria-pressed="'+(sex==="f")+'" class="'+(sex==="f"?"on":"")+'">נשים</button>'
+  +"</div></div>";
+ if(sex){
+  h+='<div class="md-card"><h3>התוצאות — טבלת '+(sex==="m"?"גברים":"נשים")+"</h3>";
+  h+='<div class="md-field"><label>ריצת 2 ק״מ <span class="md-hint">(עד 50 נק׳)</span></label>'
+   +'<div class="md-time"><span class="md-tbox"><input id="mdRunMin" data-md-in="runMin" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="9" value="'+esc(state.runMin)+'" aria-label="דקות ריצה"><span>דקות</span></span>'
+   +'<span class="md-colon" aria-hidden="true">:</span>'
+   +'<span class="md-tbox"><input id="mdRunSec" data-md-in="runSec" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="26" value="'+esc(state.runSec)+'" aria-label="שניות ריצה"><span>שניות</span></span></div></div>';
+  h+='<div class="md-field"><label>מבדק משיכה <span class="md-hint">(עד 25 נק׳)</span></label>';
+  if(sex==="m"){
+   h+='<div class="md-seg small" role="group" aria-label="בחירת מבדק משיכה" style="margin-bottom:12px">'
+    +'<button type="button" data-md="pull" data-v="pullup" aria-pressed="'+(state.pullType==="pullup")+'" class="'+(state.pullType==="pullup"?"on":"")+'">עליות מתח (עד גיל 44)</button>'
+    +'<button type="button" data-md="pull" data-v="row" aria-pressed="'+(state.pullType==="row")+'" class="'+(state.pullType==="row"?"on":"")+'">חתירה ברצועות כוח</button>'
+    +"</div>";
+  }else{
+   h+='<p class="md-hint" style="margin:0 0 10px;font-weight:800;color:var(--mut)">חתירה ברצועות כוח</p>';
+  }
+  h+='<div class="md-reps"><input id="mdPullReps" data-md-in="pullReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pullReps)+'" aria-label="חזרות משיכה"><span class="md-unit">חזרות '+esc(pullName(sex,state.pullType))+"</span></div></div>";
+  h+='<div class="md-field"><label>מבדק דחיפה — שכיבות סמיכה עם ניתוק ידיים <span class="md-hint">(עד 25 נק׳)</span></label>'
+   +'<div class="md-reps"><input id="mdPushReps" data-md-in="pushReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pushReps)+'" aria-label="שכיבות סמיכה"><span class="md-unit">שכיבות סמיכה</span></div></div>';
+  h+='<p class="md-err" id="mdErr" role="alert" hidden></p>';
+  h+="</div>";
+  h+='<div class="md-card"><h3>הציון</h3><div id="mdResult"></div>';
+  h+='<div class="md-save-row"><input class="md-date" id="mdDate" type="date" value="'+esc(state.date||todayISO())+'" aria-label="תאריך המבחן">'
+   +'<button type="button" class="md-save" id="mdSave" data-md="save" disabled>שמירת התוצאה בתיק האישי</button>'
+   +'<button type="button" class="md-reset" data-md="reset">איפוס</button></div>';
+  h+='<div class="md-msg" id="mdMsg" role="status" hidden><span id="mdMsgTxt"></span><button type="button" data-md="open-file">פתיחת התיק האישי</button></div>';
+  h+="</div>";
+  h+='<div class="md-card md-tables"><details><summary>טבלאות הניקוד — '+(sex==="m"?"גברים":"נשים")+'</summary><div class="md-tgrid">'
+   +tableHtml("ריצת 2 ק״מ (עד 50 נק׳)",RUN[sex],true)
+   +(sex==="m"
+     ?tableHtml("עליות מתח — עד גיל 44 (עד 25 נק׳)",PULLUP_M,false)+tableHtml("חתירה ברצועות כוח (עד 25 נק׳)",ROW_M,false)
+     :tableHtml("חתירה ברצועות כוח (עד 25 נק׳)",ROW_F,false))
+   +tableHtml("שכיבות סמיכה עם ניתוק ידיים (עד 25 נק׳)",PUSH[sex],false)
+   +"</div></details></div>";
+  h+='<p class="md-foot">הישג מתחת למינימום הטבלה מקבל 0 נק׳ באותו רכיב. החישוב לפי הטבלה שביישומון — התוצאה הרשמית נקבעת במבחן עצמו. תוצאה ששומרים נכנסת לקטגוריית ״מבחן מדדים״ בתיק האישי ונשמרת במכשיר בלבד.</p>';
+ }else{
+  h+='<div class="md-card"><p style="margin:0;font-weight:800;color:var(--mut)">בחרו גברים או נשים כדי להכניס תוצאות ולקבל ציון.</p></div>';
+ }
+ inner.innerHTML=h;
+ updateResult();
+}
+function updateResult(){
+ var box=document.getElementById("mdResult");
+ if(!box)return;
+ var c=compute();
+ var err=document.getElementById("mdErr");
+ if(err){err.textContent=c.err||"";err.hidden=!c.err}
+ var sex=state.sex;
+ var h='<div class="md-rows">';
+ h+=rowHtml("ריצת 2 ק״מ",c.run?("זמן "+fmtTime(c.run.sec)):"טרם הוזן זמן",c.run||{score:null,max:50},c.run?nextRunHint(sex,c.run.sec,c.run.score):"");
+ h+=rowHtml("משיכה — "+pullName(sex,state.pullType),c.pull?(c.pull.reps+" חזרות"):"טרם הוזנו חזרות",c.pull||{score:null,max:25},c.pull?nextRepHint(pullTable(sex,state.pullType),c.pull.reps,c.pull.score):"");
+ h+=rowHtml("דחיפה — שכיבות סמיכה",c.push?(c.push.reps+" שכיבות"):"טרם הוזנו שכיבות",c.push||{score:null,max:25},c.push?nextRepHint(PUSH[sex],c.push.reps,c.push.score):"");
+ h+="</div>";
+ if(c.complete){
+  var pass=c.total>=65;
+  h+='<div class="md-total '+(pass?"pass":"fail")+'"><div class="md-score">'+c.total+"<small> / 100</small></div>"
+   +'<div class="md-verdict">'+(pass?"עובר ✓":"נכשל")+"</div>"
+   +'<div class="md-tnote">'+(pass?"65 ומעלה — עובר. כל הכבוד!":"מתחת ל־65 — נכשל. חסרות "+(65-c.total)+" נק׳ לעובר.")+"</div></div>";
+ }else{
+  h+='<div class="md-total"><div class="md-score">—<small> / 100</small></div>'
+   +'<div class="md-tnote">מלאו את שלושת הרכיבים כדי לראות ציון סופי.<br>מתחת ל־65 נכשל · 65 ומעלה עובר</div></div>';
+ }
+ box.innerHTML=h;
+ var saveBtn=document.getElementById("mdSave");
+ if(saveBtn)saveBtn.disabled=!c.complete||state.saved;
+ var msg=document.getElementById("mdMsg");
+ if(msg){
+  msg.hidden=!state.msg;
+  var t=document.getElementById("mdMsgTxt");
+  if(t)t.textContent=state.msg||"";
+ }
+}
+function detailText(c){
+ return "ריצה "+fmtTime(c.run.sec)+" ("+c.run.score+" נק׳) · "
+  +pullName(state.sex,state.pullType)+" "+c.pull.reps+" ("+c.pull.score+" נק׳) · "
+  +"שכיבות סמיכה "+c.push.reps+" ("+c.push.score+" נק׳)";
+}
+inner.addEventListener("click",function(ev){
+ var btn=ev.target.closest?ev.target.closest("[data-md]"):null;
+ if(!btn)return;
+ var act=btn.dataset.md;
+ if(act==="close")closeMadadim();
+ else if(act==="sex"){
+  state.sex=btn.dataset.v;state.saved=false;state.msg="";savePrefs();render();
+ }else if(act==="pull"){
+  state.pullType=btn.dataset.v;state.saved=false;state.msg="";savePrefs();render();
+ }else if(act==="reset"){
+  state.runMin="";state.runSec="";state.pullReps="";state.pushReps="";
+  state.saved=false;state.msg="";render();
+ }else if(act==="save"){
+  var c=compute();
+  if(!c.complete||state.saved)return;
+  var dateEl=document.getElementById("mdDate");
+  var date=(dateEl&&dateEl.value)||todayISO();
+  state.date=date;
+  var ok=false;
+  if(typeof window.saveMadadimRecord==="function"){
+   ok=window.saveMadadimRecord({
+    date:date,
+    sex:state.sex==="f"?"אישה":"גבר",
+    score:c.total,
+    detail:detailText(c)
+   });
+  }
+  if(ok){
+   state.saved=true;
+   state.msg="התוצאה נשמרה בתיק האישי ✓ ציון "+c.total+" — "+(c.total>=65?"עובר":"נכשל");
+  }else{
+   state.msg="השמירה לא הצליחה במכשיר הזה.";
+  }
+  updateResult();
+ }else if(act==="open-file"){
+  closeMadadim();
+  if(typeof window.openPersonalMadadim==="function")window.openPersonalMadadim();
+  else if(typeof window.openPersonalFile==="function")window.openPersonalFile();
+ }
+});
+inner.addEventListener("input",function(ev){
+ var el=ev.target;
+ if(el&&el.dataset&&el.dataset.mdIn){
+  state[el.dataset.mdIn]=el.value;
+  state.saved=false;state.msg="";
+  updateResult();
+ }else if(el&&el.id==="mdDate"){
+  state.date=el.value;
+  if(state.saved){state.saved=false;state.msg="";updateResult()}
+ }
+});
+function openMadadim(){
+ if(!document.documentElement.classList.contains("gate-approved"))return;
+ if(!state.date)state.date=todayISO();
+ render();
+ overlay.hidden=false;
+ document.body.classList.add("md-open");
+ overlay.scrollTop=0;
+ var back=inner.querySelector(".md-back");
+ if(back)back.focus();
+}
+function closeMadadim(){
+ overlay.hidden=true;
+ document.body.classList.remove("md-open");
+ var homeBtn=document.getElementById("mdHomeBtn");
+ if(homeBtn&&!document.body.classList.contains("pf-open"))homeBtn.focus();
+}
+window.openMadadim=openMadadim;
+document.addEventListener("keydown",function(ev){
+ if(overlay.hidden)return;
+ if(ev.key==="Escape"){
+  ev.preventDefault();
+  ev.stopPropagation();
+  closeMadadim();
+ }
+},true);
+
+/* כפתור בבית: מסך הבית מרונדר מהתוכן המוצפן, לכן מוסיפים את
+   הכפתור אחרי הפתיחה ובכל חזרה לבית — בלי לגעת בתוכן המוצפן. */
+function injectHomeBtn(){
+ if(!document.documentElement.classList.contains("gate-approved"))return;
+ var home=document.querySelector("#app .home");
+ if(!home||home.querySelector("#mdHomeBtn"))return;
+ var btn=document.createElement("button");
+ btn.type="button";
+ btn.id="mdHomeBtn";
+ btn.className="md-home-btn";
+ btn.setAttribute("aria-label","פתיחת מבחן מדדים — חישוב ציון ריצה, משיכה ודחיפה");
+ btn.innerHTML='<span class="md-hico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 15.5 16 10"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><path d="M3 20h18"/></svg></span>'
+  +'<span><span class="md-htitle">מבחן מדדים</span>'
+  +'<span class="md-hdesc">ריצת 2 ק״מ, משיכה ושכיבות סמיכה — מכניסים תוצאות ומקבלים ציון. מתחת ל־65 נכשל.</span></span>'
+  +'<span class="md-hfoot">לחישוב הציון ‹</span>';
+ btn.addEventListener("click",openMadadim);
+ var modes=home.querySelector(".modes");
+ if(modes&&modes.parentNode===home)home.insertBefore(btn,modes.nextSibling);
+ else home.appendChild(btn);
+}
+var appEl=document.getElementById("app");
+if(appEl&&window.MutationObserver){
+ var queued=false;
+ var obs=new MutationObserver(function(){
+  if(queued)return;
+  queued=true;
+  window.setTimeout(function(){queued=false;injectHomeBtn()},30);
+ });
+ obs.observe(appEl,{childList:true,subtree:true});
+}
+if(window.MutationObserver){
+ new MutationObserver(injectHomeBtn).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+}
+injectHomeBtn();
+})();
+</script>
+
 </body>
 </html>
