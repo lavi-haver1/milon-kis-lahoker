@@ -4,5 +4,5 @@
 <script>
 const U='https://script.google.com/macros/s/AKfycbwaaE9HLJgZeu-LimpPcRFdm88Jy-ETrmIzQXF4ZjT8ujjvrQGItiX3_XcFmFw8Btye/exec';
 function show2(){n2.value=n.value;c2.value=c.value;step1.style.display='none';step2.style.display='block'}
-function req(){if(!n.value.trim()||!c.value.trim()){m.textContent='מלאו שם וקורס / תחנה';return}m.textContent='שולח…';const b=new URLSearchParams({action:'request',name:n.value.trim(),course:c.value.trim(),phone:p.value.trim()});fetch(U,{method:'POST',mode:'no-cors',body:b}).then(show2).catch(show2)}
+function req(){if(!n.value.trim()||!c.value.trim()){m.textContent='מלאו שם וקורס / תחנה';return}m.textContent='שולח…';const b=new URLSearchParams({action:'request',name:n.value.trim(),course:c.value.trim(),phone:p.value.trim()});fetch(U,{method:'POST',mode:'no-cors',body:b}).catch(function(){});setTimeout(show2,1200)}
 </script></html>
