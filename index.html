@@ -2761,7 +2761,7 @@ var CATS=[
    {k:"sex",label:"טבלה",type:"select",options:["גבר","אישה"]},
    {k:"score",label:"ציון סופי (0–100)",type:"number",req:1,min:0,max:100,step:1,ph:"למשל: 72"},
    {k:"result",label:"תוצאה (מתחת ל־65 נכשל)",type:"select",options:["עובר","נכשל"]},
-   {k:"detail",label:"פירוט (ריצה, משיכה, שכיבות)",type:"text",ph:"למשל: ריצה 9:26 · חתירה 16 · שכיבות 16"},
+   {k:"detail",label:"פירוט (ריצה, חתירה ברצועות TRX, שכיבות סמיכה עם ניתוק ידיים מהרצפה)",type:"text",ph:"למשל: ריצה 9:26 · חתירה ברצועות TRX 16 · שכיבות סמיכה עם ניתוק ידיים מהרצפה 16"},
    {k:"note",label:"הערה (לא חובה)",type:"text",ph:""}]},
  {id:"diary",title:"יומן",bg:"#f1e8fa",fg:"#6d28a8",dateLabel:"תאריך",addLabel:"כתיבה ביומן",
   fields:[
@@ -3422,6 +3422,7 @@ inner.addEventListener("click",function(ev){
   }
   case "open-cat":
    view={name:"cat",cat:btn.dataset.cat,formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:view.pickerOpen,msg:""};
+   if(btn.dataset.cat==="madadim"&&typeof window.openMadadim==="function"){window.openMadadim();break}
    render();break;
   case "open-madadim":
    if(typeof window.openMadadim==="function")window.openMadadim();
@@ -3666,10 +3667,9 @@ body.md-open{overflow:hidden}
 <script>
 /* ===== מבחן מדדים =====
    חישוב ציון לפי טבלאות הישג שוטרים/שוטרות במגזר הייעודי
-   (מעודכן 3.7.2025): ריצת 2 ק״מ עד 50 נק׳, מבדק משיכה עד 25,
-   מבדק דחיפה (שכיבות סמיכה עם ניתוק ידיים) עד 25. סה״כ 100,
-   מתחת ל־65 נכשל. גברים בוחרים מבדק משיכה אחד: עליות מתח
-   (עד גיל 44) או חתירה ברצועות כוח; נשים: חתירה ברצועות כוח.
+   (מעודכן 3.7.2025): ריצת 2 ק״מ עד 50 נק׳, חתירה ברצועות TRX
+   עד 25, שכיבות סמיכה עם ניתוק ידיים מהרצפה עד 25. סה״כ 100,
+   מתחת ל־65 נכשל. גברים ונשים: חתירה ברצועות TRX.
    הישג מתחת למינימום הטבלה = 0 נק׳ לרכיב. התוצאה נשמרת,
    לפי בחירת המשתמש, בקטגוריית ״מבחן מדדים״ בתיק האישי —
    במכשיר בלבד, בלי שום חיבור חיצוני. */
@@ -3683,12 +3683,11 @@ var RUN={
  f:[[50,540],[49,545],[48,550],[47,555],[46,565],[45,575],[44,585],[43,600],[42,615],[41,630],[40,650],[39,670],[38,690],[37,710],[36,730],[35,750],[34,770],[33,790],[32,810],[31,830],[30,850],[29,870],[28,890],[27,910],[26,930],[25,950],[24,970],[23,990]]
 };
 /* [ניקוד, חזרות מינימום] — מהגבוה לנמוך */
-var PULLUP_M=[[25,20],[24,18],[23,16],[22,14],[21,12],[20,10],[19,8],[18,6],[17,5],[16,4],[15,2],[7,1]];
 var ROW_M=[[25,40],[24,38],[23,36],[22,34],[21,32],[20,30],[19,28],[18,25],[17,22],[16,19],[15,16],[14,13],[13,10],[12,7],[11,4]];
 var ROW_F=[[25,24],[24,22],[23,20],[22,18],[21,16],[20,14],[19,12],[18,10],[17,8],[16,7],[15,6],[14,5],[13,4],[12,3],[11,2],[7,1]];
 var PUSH={
  m:[[25,46],[24,43],[23,40],[22,37],[21,34],[20,31],[19,28],[18,25],[17,22],[16,19],[15,16],[14,13],[13,10],[12,7],[11,4]],
- f:[[25,26],[24,24],[23,22],[22,20],[21,18],[20,16],[19,14],[18,12],[17,10],[16,8],[15,6],[14,5],[13,4],[12,3],[11,2]]
+ f:[[25,26],[24,24],[23,22],[22,20],[21,18],[20,16],[19,14],[18,12],[17,10],[16,8],[15,6],[14,5],[13,4],[12,3],[11,2],[7,1]]
 };
 function runScore(sex,sec){
  var t=RUN[sex];
@@ -3699,29 +3698,23 @@ function repScore(table,reps){
  for(var i=0;i<table.length;i++)if(reps>=table[i][1])return table[i][0];
  return 0;
 }
-function pullTable(sex,pullType){
- if(sex==="f")return ROW_F;
- return pullType==="pullup"?PULLUP_M:ROW_M;
-}
-function pullName(sex,pullType){
- if(sex==="f"||pullType!=="pullup")return "חתירה ברצועות כוח";
- return "עליות מתח";
-}
-window.madadimScore={runScore:runScore,repScore:repScore,RUN:RUN,PULLUP_M:PULLUP_M,ROW_M:ROW_M,ROW_F:ROW_F,PUSH:PUSH};
+function pullTable(sex){return sex==="f"?ROW_F:ROW_M}
+function pullName(){return "חתירה ברצועות TRX"}
+window.madadimScore={runScore:runScore,repScore:repScore,pullTable:pullTable,pullName:pullName,RUN:RUN,ROW_M:ROW_M,ROW_F:ROW_F,PUSH:PUSH};
 
 var overlay=document.getElementById("mdOverlay");
 var inner=document.getElementById("mdInner");
 if(!overlay||!inner)return;
 
 var PREF_KEY="hoker-madadim-prefs-v1";
-var state={sex:null,pullType:"row",runMin:"",runSec:"",pullReps:"",pushReps:"",date:"",saved:false,msg:""};
+var state={sex:null,ageGroup:"u30",runMin:"",runSec:"",pullReps:"",pushReps:"",date:"",saved:false,msg:""};
 try{
  var prefs=JSON.parse(window.localStorage.getItem(PREF_KEY)||"null");
  if(prefs&&(prefs.sex==="m"||prefs.sex==="f"))state.sex=prefs.sex;
- if(prefs&&(prefs.pullType==="row"||prefs.pullType==="pullup"))state.pullType=prefs.pullType;
+ if(prefs&&(prefs.ageGroup==="u30"||prefs.ageGroup==="30"||prefs.ageGroup==="40"))state.ageGroup=prefs.ageGroup;
 }catch(e){}
 function savePrefs(){
- try{window.localStorage.setItem(PREF_KEY,JSON.stringify({sex:state.sex,pullType:state.pullType}))}catch(e){}
+ try{window.localStorage.setItem(PREF_KEY,JSON.stringify({sex:state.sex,ageGroup:state.ageGroup}))}catch(e){}
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function fmtTime(sec){
@@ -3738,26 +3731,30 @@ function parseWhole(v){
  if(!isFinite(n)||n<0||Math.floor(n)!==n)return NaN;
  return n;
 }
+function ageBonus(){return state.ageGroup==="40"?8:(state.ageGroup==="30"?4:0)}
+function ageLabel(){return state.ageGroup==="40"?"גיל 40 ומעלה":(state.ageGroup==="30"?"גיל 30–39":"עד גיל 29")}
 function compute(){
  var out={sex:state.sex,run:null,pull:null,push:null,total:null,err:"",complete:false};
  if(!state.sex)return out;
  var rMin=parseWhole(state.runMin),rSec=parseWhole(state.runSec);
  if(isNaN(rMin)||isNaN(rSec))out.err="זמן הריצה — הזינו דקות ושניות במספרים שלמים.";
  else if(rSec!=null&&rSec>59)out.err="שניות הריצה — בין 0 ל־59.";
- else if(rMin!=null||rSec!=null){
-  var sec=(rMin||0)*60+(rSec||0);
+ else if(rMin!=null&&rSec!=null){
+  var sec=rMin*60+rSec;
   if(sec<=0)out.err="זמן הריצה חייב להיות גדול מאפס.";
   else out.run={sec:sec,score:runScore(state.sex,sec),max:50};
  }
  var pr=parseWhole(state.pullReps);
- if(isNaN(pr))out.err=out.err||"חזרות המשיכה — הזינו מספר שלם.";
- else if(pr!=null)out.pull={reps:pr,score:repScore(pullTable(state.sex,state.pullType),pr),max:25};
+ if(isNaN(pr))out.err=out.err||"חזרות חתירה ברצועות TRX — הזינו מספר שלם.";
+ else if(pr!=null)out.pull={reps:pr,score:repScore(pullTable(state.sex),pr),max:25};
  var pu=parseWhole(state.pushReps);
- if(isNaN(pu))out.err=out.err||"שכיבות הסמיכה — הזינו מספר שלם.";
+ if(isNaN(pu))out.err=out.err||"שכיבות סמיכה עם ניתוק ידיים מהרצפה — הזינו מספר שלם.";
  else if(pu!=null)out.push={reps:pu,score:repScore(PUSH[state.sex],pu),max:25};
  if(out.run&&out.pull&&out.push&&!out.err){
   out.complete=true;
-  out.total=out.run.score+out.pull.score+out.push.score;
+  out.base=out.run.score+out.pull.score+out.push.score;
+  out.bonus=ageBonus();
+  out.total=Math.min(100,out.base+out.bonus);
  }
  return out;
 }
@@ -3793,29 +3790,26 @@ function render(){
  var sex=state.sex;
  var h="";
  h+='<div class="md-head"><button type="button" class="md-back" data-md="close">‹ חזרה</button><h2>מבחן מדדים</h2></div>';
- h+='<p class="md-sub">מכניסים את התוצאות ומקבלים ציון לפי טבלאות ההישג במגזר הייעודי (מעודכן 3.7.2025): <b>ריצת 2 ק״מ עד 50 נק׳, משיכה עד 25, דחיפה עד 25</b>. סה״כ 100 — <b>מתחת ל־65 נכשל</b>, 65 ומעלה עובר.</p>';
+ h+='<p class="md-sub">מכניסים את התוצאות ומקבלים ציון לפי טבלאות ההישג במגזר הייעודי (מעודכן 3.7.2025): <b>ריצת 2 ק״מ עד 50 נק׳, חתירה ברצועות TRX עד 25, שכיבות סמיכה עם ניתוק ידיים מהרצפה עד 25</b>. סה״כ 100 — <b>מתחת ל־65 נכשל</b>, 65 ומעלה עובר. <b>בונוס גיל:</b> 30–39 מקבל +4 נק׳, 40 ומעלה +8 נק׳ (עד 100).</p>';
  h+='<div class="md-card"><h3>לפי איזו טבלה?</h3><div class="md-seg" role="group" aria-label="בחירת טבלה">'
   +'<button type="button" data-md="sex" data-v="m" aria-pressed="'+(sex==="m")+'" class="'+(sex==="m"?"on":"")+'">גברים</button>'
   +'<button type="button" data-md="sex" data-v="f" aria-pressed="'+(sex==="f")+'" class="'+(sex==="f"?"on":"")+'">נשים</button>'
   +"</div></div>";
  if(sex){
+  h+='<div class="md-card"><h3>קבוצת גיל — בונוס לתוצאה</h3><div class="md-seg small" role="group" aria-label="בחירת קבוצת גיל" style="grid-template-columns:1fr 1fr 1fr">'
+   +'<button type="button" data-md="age" data-v="u30" aria-pressed="'+(state.ageGroup==="u30")+'" class="'+(state.ageGroup==="u30"?"on":"")+'">עד 29<br><small>בלי בונוס</small></button>'
+   +'<button type="button" data-md="age" data-v="30" aria-pressed="'+(state.ageGroup==="30")+'" class="'+(state.ageGroup==="30"?"on":"")+'">30–39<br><small>בונוס +4</small></button>'
+   +'<button type="button" data-md="age" data-v="40" aria-pressed="'+(state.ageGroup==="40")+'" class="'+(state.ageGroup==="40"?"on":"")+'">40 ומעלה<br><small>בונוס +8</small></button>'
+   +'</div><button type="button" class="md-reset" data-md="open-file" style="margin-top:12px;width:100%">התוצאות השמורות בתיק</button></div>';
   h+='<div class="md-card"><h3>התוצאות — טבלת '+(sex==="m"?"גברים":"נשים")+"</h3>";
   h+='<div class="md-field"><label>ריצת 2 ק״מ <span class="md-hint">(עד 50 נק׳)</span></label>'
-   +'<div class="md-time"><span class="md-tbox"><input id="mdRunMin" data-md-in="runMin" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="9" value="'+esc(state.runMin)+'" aria-label="דקות ריצה"><span>דקות</span></span>'
+   +'<div class="md-time" dir="ltr"><span class="md-tbox"><input id="mdRunMin" data-md-in="runMin" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="00" value="'+esc(state.runMin)+'" aria-label="דקות ריצה"><span>דקות</span></span>'
    +'<span class="md-colon" aria-hidden="true">:</span>'
-   +'<span class="md-tbox"><input id="mdRunSec" data-md-in="runSec" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="26" value="'+esc(state.runSec)+'" aria-label="שניות ריצה"><span>שניות</span></span></div></div>';
-  h+='<div class="md-field"><label>מבדק משיכה <span class="md-hint">(עד 25 נק׳)</span></label>';
-  if(sex==="m"){
-   h+='<div class="md-seg small" role="group" aria-label="בחירת מבדק משיכה" style="margin-bottom:12px">'
-    +'<button type="button" data-md="pull" data-v="pullup" aria-pressed="'+(state.pullType==="pullup")+'" class="'+(state.pullType==="pullup"?"on":"")+'">עליות מתח (עד גיל 44)</button>'
-    +'<button type="button" data-md="pull" data-v="row" aria-pressed="'+(state.pullType==="row")+'" class="'+(state.pullType==="row"?"on":"")+'">חתירה ברצועות כוח</button>'
-    +"</div>";
-  }else{
-   h+='<p class="md-hint" style="margin:0 0 10px;font-weight:800;color:var(--mut)">חתירה ברצועות כוח</p>';
-  }
-  h+='<div class="md-reps"><input id="mdPullReps" data-md-in="pullReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pullReps)+'" aria-label="חזרות משיכה"><span class="md-unit">חזרות '+esc(pullName(sex,state.pullType))+"</span></div></div>";
-  h+='<div class="md-field"><label>מבדק דחיפה — שכיבות סמיכה עם ניתוק ידיים <span class="md-hint">(עד 25 נק׳)</span></label>'
-   +'<div class="md-reps"><input id="mdPushReps" data-md-in="pushReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pushReps)+'" aria-label="שכיבות סמיכה"><span class="md-unit">שכיבות סמיכה</span></div></div>';
+   +'<span class="md-tbox"><input id="mdRunSec" data-md-in="runSec" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="00" value="'+esc(state.runSec)+'" aria-label="שניות ריצה"><span>שניות</span></span></div></div>';
+  h+='<div class="md-field"><label>חתירה ברצועות TRX <span class="md-hint">(עד 25 נק׳)</span></label>'
+   +'<div class="md-reps"><input id="mdPullReps" data-md-in="pullReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pullReps)+'" aria-label="חזרות חתירה ברצועות TRX"><span class="md-unit">חזרות חתירה ברצועות TRX</span></div></div>';
+  h+='<div class="md-field"><label>שכיבות סמיכה עם ניתוק ידיים מהרצפה <span class="md-hint">(עד 25 נק׳)</span></label>'
+   +'<div class="md-reps"><input id="mdPushReps" data-md-in="pushReps" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0" value="'+esc(state.pushReps)+'" aria-label="חזרות שכיבות סמיכה עם ניתוק ידיים מהרצפה"><span class="md-unit">חזרות שכיבות סמיכה עם ניתוק ידיים מהרצפה</span></div></div>';
   h+='<p class="md-err" id="mdErr" role="alert" hidden></p>';
   h+="</div>";
   h+='<div class="md-card"><h3>הציון</h3><div id="mdResult"></div>';
@@ -3826,10 +3820,8 @@ function render(){
   h+="</div>";
   h+='<div class="md-card md-tables"><details><summary>טבלאות הניקוד — '+(sex==="m"?"גברים":"נשים")+'</summary><div class="md-tgrid">'
    +tableHtml("ריצת 2 ק״מ (עד 50 נק׳)",RUN[sex],true)
-   +(sex==="m"
-     ?tableHtml("עליות מתח — עד גיל 44 (עד 25 נק׳)",PULLUP_M,false)+tableHtml("חתירה ברצועות כוח (עד 25 נק׳)",ROW_M,false)
-     :tableHtml("חתירה ברצועות כוח (עד 25 נק׳)",ROW_F,false))
-   +tableHtml("שכיבות סמיכה עם ניתוק ידיים (עד 25 נק׳)",PUSH[sex],false)
+   +tableHtml("חתירה ברצועות TRX (עד 25 נק׳)",pullTable(sex),false)
+   +tableHtml("שכיבות סמיכה עם ניתוק ידיים מהרצפה (עד 25 נק׳)",PUSH[sex],false)
    +"</div></details></div>";
   h+='<p class="md-foot">הישג מתחת למינימום הטבלה מקבל 0 נק׳ באותו רכיב. החישוב לפי הטבלה שביישומון — התוצאה הרשמית נקבעת במבחן עצמו. תוצאה ששומרים נכנסת לקטגוריית ״מבחן מדדים״ בתיק האישי ונשמרת במכשיר בלבד.</p>';
  }else{
@@ -3847,14 +3839,15 @@ function updateResult(){
  var sex=state.sex;
  var h='<div class="md-rows">';
  h+=rowHtml("ריצת 2 ק״מ",c.run?("זמן "+fmtTime(c.run.sec)):"טרם הוזן זמן",c.run||{score:null,max:50},c.run?nextRunHint(sex,c.run.sec,c.run.score):"");
- h+=rowHtml("משיכה — "+pullName(sex,state.pullType),c.pull?(c.pull.reps+" חזרות"):"טרם הוזנו חזרות",c.pull||{score:null,max:25},c.pull?nextRepHint(pullTable(sex,state.pullType),c.pull.reps,c.pull.score):"");
- h+=rowHtml("דחיפה — שכיבות סמיכה",c.push?(c.push.reps+" שכיבות"):"טרם הוזנו שכיבות",c.push||{score:null,max:25},c.push?nextRepHint(PUSH[sex],c.push.reps,c.push.score):"");
+ h+=rowHtml("חתירה ברצועות TRX",c.pull?(c.pull.reps+" חזרות"):"טרם הוזנו חזרות",c.pull||{score:null,max:25},c.pull?nextRepHint(pullTable(sex),c.pull.reps,c.pull.score):"");
+ h+=rowHtml("שכיבות סמיכה עם ניתוק ידיים מהרצפה",c.push?(c.push.reps+" חזרות"):"טרם הוזנו חזרות",c.push||{score:null,max:25},c.push?nextRepHint(PUSH[sex],c.push.reps,c.push.score):"");
+ h+=rowHtml("בונוס גיל — "+ageLabel(),ageBonus()?("+"+ageBonus()+" נק׳ לתוצאה הסופית, עד 100"):"אין בונוס בגיל הזה",{score:ageBonus(),max:8},"");
  h+="</div>";
  if(c.complete){
   var pass=c.total>=65;
   h+='<div class="md-total '+(pass?"pass":"fail")+'"><div class="md-score">'+c.total+"<small> / 100</small></div>"
    +'<div class="md-verdict">'+(pass?"עובר ✓":"נכשל")+"</div>"
-   +'<div class="md-tnote">'+(pass?"65 ומעלה — עובר. כל הכבוד!":"מתחת ל־65 — נכשל. חסרות "+(65-c.total)+" נק׳ לעובר.")+"</div></div>";
+      +'<div class="md-tnote">'+(c.bonus?("ציון בסיס "+c.base+" + בונוס גיל "+c.bonus+(c.base+c.bonus>100?" (מוגבל ל־100)":"")+" · "):"")+(pass?"65 ומעלה — עובר. כל הכבוד!":"מתחת ל־65 — נכשל. חסרות "+(65-c.total)+" נק׳ לעובר.")+"</div></div>";
  }else{
   h+='<div class="md-total"><div class="md-score">—<small> / 100</small></div>'
    +'<div class="md-tnote">מלאו את שלושת הרכיבים כדי לראות ציון סופי.<br>מתחת ל־65 נכשל · 65 ומעלה עובר</div></div>';
@@ -3871,8 +3864,9 @@ function updateResult(){
 }
 function detailText(c){
  return "ריצה "+fmtTime(c.run.sec)+" ("+c.run.score+" נק׳) · "
-  +pullName(state.sex,state.pullType)+" "+c.pull.reps+" ("+c.pull.score+" נק׳) · "
-  +"שכיבות סמיכה "+c.push.reps+" ("+c.push.score+" נק׳)";
+  +"חתירה ברצועות TRX "+c.pull.reps+" ("+c.pull.score+" נק׳) · "
+  +"שכיבות סמיכה עם ניתוק ידיים מהרצפה "+c.push.reps+" ("+c.push.score+" נק׳)"
+  +(c.bonus?(" · בונוס גיל +"+c.bonus+" ("+ageLabel()+")"):"");
 }
 inner.addEventListener("click",function(ev){
  var btn=ev.target.closest?ev.target.closest("[data-md]"):null;
@@ -3881,8 +3875,8 @@ inner.addEventListener("click",function(ev){
  if(act==="close")closeMadadim();
  else if(act==="sex"){
   state.sex=btn.dataset.v;state.saved=false;state.msg="";savePrefs();render();
- }else if(act==="pull"){
-  state.pullType=btn.dataset.v;state.saved=false;state.msg="";savePrefs();render();
+ }else if(act==="age"){
+  state.ageGroup=btn.dataset.v;state.saved=false;state.msg="";savePrefs();render();
  }else if(act==="reset"){
   state.runMin="";state.runSec="";state.pullReps="";state.pushReps="";
   state.saved=false;state.msg="";render();
