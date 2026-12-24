@@ -2810,12 +2810,13 @@ var CATS=[
 var CAT={};CATS.forEach(function(c){CAT[c.id]=c});
 
 /* ---------- אחסון במכשיר בלבד ---------- */
-var data={cats:[],records:{}};
+var data={cats:[],records:{},seeded:[]};
 var storageOK=true;
 function sanitize(d){
- var out={cats:[],records:{}};
+ var out={cats:[],records:{},seeded:[]};
  if(!d||typeof d!=="object")return out;
  if(Array.isArray(d.cats))d.cats.forEach(function(id){if(CAT[id]&&out.cats.indexOf(id)<0)out.cats.push(id)});
+ if(Array.isArray(d.seeded))d.seeded.forEach(function(id){if(CAT[id]&&out.seeded.indexOf(id)<0)out.seeded.push(id)});
  if(d.records&&typeof d.records==="object"){
   Object.keys(d.records).forEach(function(id){
    if(!CAT[id]||!Array.isArray(d.records[id]))return;
@@ -2854,20 +2855,35 @@ function save(){
   try{db.transaction("kv","readwrite").objectStore("kv").put(raw,LS_KEY)}catch(e){}
  });
 }
+/* מבחן מדדים גר בתיק האישי בלבד (בלי כפתור בבית): הקטגוריה
+   נוספת לתיק פעם אחת לכל מכשיר, בראש הרשימה, כדי שתיראה מיד
+   בפתיחת התיק. מי שמסיר אותה בסידור הקטגוריות — היא לא חוזרת
+   מעצמה (seeded), ואפשר להחזיר אותה מהרשימה למטה. */
+function seedMadadim(){
+ if(!Array.isArray(data.seeded))data.seeded=[];
+ if(data.seeded.indexOf("madadim")>=0)return;
+ data.seeded.push("madadim");
+ if(data.cats.indexOf("madadim")<0)data.cats.unshift("madadim");
+ save();
+ if(typeof overlay!=="undefined"&&overlay&&!overlay.hidden)render();
+}
 var hadLS=loadLS();
-if(!hadLS){
+if(hadLS){
+ seedMadadim();
+}else{
  idbOpen(function(db){
-  if(!db)return;
+  if(!db){seedMadadim();return}
   try{
    var req=db.transaction("kv","readonly").objectStore("kv").get(LS_KEY);
    req.onsuccess=function(){
     if(req.result&&!data.cats.length&&!Object.keys(data.records).length){
      try{data=sanitize(JSON.parse(req.result))}catch(e){}
-     save();
-     if(!overlay.hidden)render();
     }
+    seedMadadim();
+    if(!overlay.hidden)render();
    };
-  }catch(e){}
+   req.onerror=function(){seedMadadim()};
+  }catch(e){seedMadadim()}
  });
 }
 
@@ -3052,7 +3068,7 @@ function statLine(id){
 }
 function cardSub(id){
  var list=sortedRecords(id);
- if(!list.length)return "אין רשומות עדיין — לחצו להוספה";
+ if(!list.length)return id==="madadim"?"מחשבון ציון גברים/נשים + שמירת תוצאות — לחצו לפתיחה":"אין רשומות עדיין — לחצו להוספה";
  var s=statLine(id);
  return s;
 }
@@ -3444,7 +3460,7 @@ inner.addEventListener("click",function(ev){
   case "confirm-no":view.confirmAction=null;view.confirmDel=null;pendingImport=null;render();break;
   case "wipe":view.confirmAction="wipe";render();break;
   case "wipe-yes":
-   data={cats:[],records:{}};removedAt={};arrangeMode=false;save();
+   data={cats:[],records:{},seeded:["madadim"]};removedAt={};arrangeMode=false;save();
    view={name:"home",cat:null,formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:true,msg:"התיק נמחק מהמכשיר"};
    render();break;
   case "export":{
@@ -3465,7 +3481,7 @@ inner.addEventListener("click",function(ev){
    break;
   }
   case "import-yes":
-   if(pendingImport){data=pendingImport;save();pendingImport=null;
+   if(pendingImport){data=pendingImport;pendingImport=null;seedMadadim();save();
     view={name:"home",cat:null,formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:false,msg:"התיק שוחזר מהגיבוי ✓"};
    }
    render();break;
@@ -3555,6 +3571,7 @@ function closePersonal(){
 }
 })();
 </script>
+
 <script>
 (function(){
 var U='https://script.google.com/macros/s/AKfycbwaaE9HLJgZeu-LimpPcRFdm88Jy-ETrmIzQXF4ZjT8ujjvrQGItiX3_XcFmFw8Btye/exec';
@@ -3577,15 +3594,7 @@ sc.src=U+'?action=redeem&code='+encodeURIComponent(code)+'&callback=__ghCb';docu
 </script>
 
 <style>
-/* ===== מבחן מדדים: מחשבון ציון לפי טבלאות ההישג + כפתור בבית ===== */
-.md-home-btn{display:flex;align-items:center;gap:16px;width:100%;text-align:right;background:var(--grnbg);border:1.5px solid #bfe3cf;border-radius:24px;padding:20px 22px;margin-top:16px;box-shadow:var(--shadow);font-family:inherit;cursor:pointer;color:var(--ink)}
-.md-home-btn:hover{border-color:var(--grn)}
-.md-home-btn .md-hico{flex:0 0 auto;width:58px;height:58px;border-radius:18px;background:var(--card);color:var(--grn);display:grid;place-items:center}
-.md-home-btn .md-htitle{display:block;font-size:26px;font-weight:900;line-height:1.15;color:var(--navy)}
-.md-home-btn .md-hdesc{display:block;color:var(--mut);font-size:15.5px;line-height:1.45;margin-top:3px}
-.md-home-btn .md-hfoot{margin-inline-start:auto;flex:0 0 auto;font-weight:900;color:var(--grn);font-size:17px;white-space:nowrap}
-@media(max-width:640px){.md-home-btn{padding:17px 16px;gap:13px;border-radius:20px}.md-home-btn .md-hico{width:52px;height:52px;border-radius:16px}.md-home-btn .md-htitle{font-size:23px}.md-home-btn .md-hfoot{display:none}}
-html.gate-locked .md-home-btn,html[data-hatch-view="widget"] .md-home-btn,body.mem-dark .md-home-btn{display:none!important}
+/* ===== מבחן מדדים: מחשבון ציון לפי טבלאות ההישג — בתוך התיק האישי בלבד ===== */
 .md-overlay{position:fixed;inset:0;z-index:95;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .md-overlay[hidden]{display:none}
 body.md-open{overflow:hidden}
@@ -3649,7 +3658,7 @@ body.md-open{overflow:hidden}
 .md-tgrid th,.md-tgrid td{border:1px solid var(--line);padding:5px 9px;text-align:center;background:#fff}
 .md-tgrid th{background:var(--chip);color:var(--navy);font-weight:900}
 .md-foot{color:var(--mut);font-size:14px;line-height:1.6;margin:2px 2px 0}
-@media print{.md-overlay,.md-home-btn{display:none!important}}
+@media print{.md-overlay{display:none!important}}
 </style>
 <div class="md-overlay" id="mdOverlay" hidden role="dialog" aria-modal="true" aria-label="מבחן מדדים">
 <div class="md-inner" id="mdInner"></div>
@@ -3929,8 +3938,6 @@ function openMadadim(){
 function closeMadadim(){
  overlay.hidden=true;
  document.body.classList.remove("md-open");
- var homeBtn=document.getElementById("mdHomeBtn");
- if(homeBtn&&!document.body.classList.contains("pf-open"))homeBtn.focus();
 }
 window.openMadadim=openMadadim;
 document.addEventListener("keydown",function(ev){
@@ -3942,40 +3949,7 @@ document.addEventListener("keydown",function(ev){
  }
 },true);
 
-/* כפתור בבית: מסך הבית מרונדר מהתוכן המוצפן, לכן מוסיפים את
-   הכפתור אחרי הפתיחה ובכל חזרה לבית — בלי לגעת בתוכן המוצפן. */
-function injectHomeBtn(){
- if(!document.documentElement.classList.contains("gate-approved"))return;
- var home=document.querySelector("#app .home");
- if(!home||home.querySelector("#mdHomeBtn"))return;
- var btn=document.createElement("button");
- btn.type="button";
- btn.id="mdHomeBtn";
- btn.className="md-home-btn";
- btn.setAttribute("aria-label","פתיחת מבחן מדדים — חישוב ציון ריצה, משיכה ודחיפה");
- btn.innerHTML='<span class="md-hico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 15.5 16 10"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><path d="M3 20h18"/></svg></span>'
-  +'<span><span class="md-htitle">מבחן מדדים</span>'
-  +'<span class="md-hdesc">ריצת 2 ק״מ, משיכה ושכיבות סמיכה — מכניסים תוצאות ומקבלים ציון. מתחת ל־65 נכשל.</span></span>'
-  +'<span class="md-hfoot">לחישוב הציון ‹</span>';
- btn.addEventListener("click",openMadadim);
- var modes=home.querySelector(".modes");
- if(modes&&modes.parentNode===home)home.insertBefore(btn,modes.nextSibling);
- else home.appendChild(btn);
-}
-var appEl=document.getElementById("app");
-if(appEl&&window.MutationObserver){
- var queued=false;
- var obs=new MutationObserver(function(){
-  if(queued)return;
-  queued=true;
-  window.setTimeout(function(){queued=false;injectHomeBtn()},30);
- });
- obs.observe(appEl,{childList:true,subtree:true});
-}
-if(window.MutationObserver){
- new MutationObserver(injectHomeBtn).observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
-}
-injectHomeBtn();
+/* מבחן מדדים נפתח רק מהתיק האישי */
 })();
 </script>
 
