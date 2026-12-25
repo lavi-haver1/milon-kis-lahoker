@@ -57,6 +57,7 @@
       <div class="row">
         <button class="ghost" id="refreshBtn">רענון</button>
         <button class="ghost" id="forgetBtn">שכח מפתח במכשיר</button>
+        <button class="ghost" id="unlockBtn">שחרור נעילת קוד</button>
       </div>
     </div>
     <div id="codeBox"></div>
@@ -143,7 +144,8 @@ function render(){
           (r.revoked ? "בוטל" : STATUS[g].badge) + "</span></div>" +
         '<div class="meta">' + esc(r.course) +
           (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
-          (r.created ? "<br>" + esc(fmtDate(r.created)) : "") + "</div>" +
+          (r.created ? "<br>" + esc(fmtDate(r.created)) : "") +
+          (r.wm_id ? "<br>סימן מים: " + esc(r.wm_id) : "") + "</div>" +
         '<div class="row">' +
           '<button class="ghost" data-act="approve" data-id="' + esc(r.id) + '">' +
             (g === "pending" ? "אשר והוצא קוד" : "קוד חדש") + "</button>" +
@@ -167,12 +169,13 @@ function load(){
   return api({action:"list"}).then(function(data){
     if (!data.ok) throw new Error(data.error || "error");
     requests = data.requests || [];
+    try { localStorage.removeItem(ADMIN_ATTEMPT_KEY); } catch(e){}
     $("login").classList.add("hidden");
     $("panel").classList.remove("hidden");
     $("msg").className = "msg";
     render();
   }).catch(function(e){
-    if (e.message === "unauthorized") showMsg("מפתח מנהל שגוי.");
+    if (e.message === "unauthorized") { noteAdminFailure(); showMsg("מפתח מנהל שגוי."); }
     else showMsg("הטעינה נכשלה. בדקו חיבור ונסו שוב.");
   });
 }
@@ -216,7 +219,36 @@ $("lists").addEventListener("click", function(e){
   }).catch(function(){ showMsg("הפעולה נכשלה. נסו שוב."); });
 });
 
+/* נעילת ניסיונות מפתח מנהל במכשיר הזה: 5 שגיאות -> 5 דקות */
+var ADMIN_ATTEMPT_KEY = "hoker-admin-attempts-v1";
+function adminLockMin(){
+  try{
+    var st = JSON.parse(localStorage.getItem(ADMIN_ATTEMPT_KEY) || "{}");
+    var ms = (st.lockedUntil || 0) - Date.now();
+    return ms > 0 ? Math.ceil(ms / 60000) : 0;
+  }catch(e){ return 0; }
+}
+function noteAdminFailure(){
+  try{
+    var now = Date.now();
+    var st = JSON.parse(localStorage.getItem(ADMIN_ATTEMPT_KEY) || "{}");
+    if (!st.firstAt || now - st.firstAt > 15*60*1000) st = {count:0, firstAt:now};
+    st.count = (st.count || 0) + 1;
+    if (st.count >= 5) st.lockedUntil = now + 5*60*1000;
+    localStorage.setItem(ADMIN_ATTEMPT_KEY, JSON.stringify(st));
+  }catch(e){}
+}
+$("unlockBtn").onclick = function(){
+  api({action:"unlock_redeem"}).then(function(data){
+    if (!data.ok) throw new Error(data.error || "error");
+    showMsg("נעילת הקוד שוחררה ✓", true);
+  }).catch(function(){
+    showMsg("השחרור נכשל. ייתכן שעדכון השרת של ההגנות טרם הופעל.");
+  });
+};
 $("loginBtn").onclick = function(){
+  var lockMin = adminLockMin();
+  if (lockMin > 0) { showMsg("יותר מדי ניסיונות שגויים. נסו שוב בעוד כ־" + lockMin + " דקות."); return; }
   adminKey = $("adminKey").value.trim();
   if (!adminKey) { showMsg("הכניסו מפתח מנהל."); return; }
   try { localStorage.setItem(KEY_STORE, adminKey); } catch(e){}

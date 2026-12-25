@@ -2585,6 +2585,44 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
   if(code)code.hidden=true;
   if(req)req.hidden=false;
  }
+
+ /* הגבלת ניסיונות קוד: 5 קודים שגויים -> נעילה מקומית 15 דקות
+    והתראה לשרת (מייל ללביא אחרי עדכון השרת). מי שכבר בפנים לא מושפע. */
+ var ATTEMPT_KEY="hoker-code-attempts-v1",ATTEMPT_LIMIT=5,ATTEMPT_LOCK_MS=15*60*1000;
+ function attemptState(){try{return JSON.parse(lsGet(ATTEMPT_KEY)||"{}")||{}}catch(e){return{}}}
+ function deviceIdForGate(){
+  var id=lsGet("hoker-device-id-v1");
+  if(id)return id;
+  try{
+   var a=new Uint8Array(16);window.crypto.getRandomValues(a);
+   id=Array.prototype.map.call(a,function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+  }catch(e){id="d"+Date.now().toString(36)+Math.floor(Math.random()*1e12).toString(36)}
+  lsSet("hoker-device-id-v1",id);
+  return id;
+ }
+ function codeLockRemainingMin(){
+  var ms=(attemptState().lockedUntil||0)-Date.now();
+  return ms>0?Math.ceil(ms/60000):0;
+ }
+ function noteBadCode(){
+  var now=Date.now(),st=attemptState();
+  if(!st.firstAt||now-st.firstAt>15*60*1000)st={count:0,firstAt:now};
+  st.count=(st.count||0)+1;
+  var left=ATTEMPT_LIMIT-st.count;
+  if(left<=0){
+   st.lockedUntil=now+ATTEMPT_LOCK_MS;
+   lsSet("hoker-attempt-alert-pending",JSON.stringify({
+    count:st.count,lockedMinutes:15,at:now,
+    name:lsGet("hoker-user-name-v1")||"",
+    course:lsGet("hoker-user-course-v1")||"",
+    device:deviceIdForGate()}));
+   if(window.__hokerProtection&&window.__hokerProtection.sendAttemptAlert)
+    window.__hokerProtection.sendAttemptAlert();
+  }
+  lsSet(ATTEMPT_KEY,JSON.stringify(st));
+  return left;
+ }
+ function clearCodeAttempts(){lsDel(ATTEMPT_KEY)}
  function redeemCode(code){
   errorEl.hidden=true;
   root.classList.add("gate-checking");
@@ -2601,10 +2639,22 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
     var key=normalizeKey(r.content_key);
     var ok=false;
     try{ok=b64ToBytes(key).length===32}catch(e){ok=false}
-    if(ok){tryActivate(key,r.token||null,"code");return}
+    if(ok){clearCodeAttempts();if(r.name)lsSet("hoker-user-name-v1",String(r.name).trim());if(r.course)lsSet("hoker-user-course-v1",String(r.course).trim());tryActivate(key,r.token||null,"code");return}
    }
    lockGate();
-   if(transportFailed)
+   if(r&&r.error==="locked"){
+    var lockMs=((r.retry_after_sec||900)*1000);
+    lsSet(ATTEMPT_KEY,JSON.stringify({count:ATTEMPT_LIMIT,firstAt:Date.now(),lockedUntil:Date.now()+lockMs}));
+    showError("יותר מדי ניסיונות קוד שגויים. הכניסה בקוד נעולה זמנית — נסו שוב בעוד כ־"+Math.max(1,Math.ceil(lockMs/60000))+" דקות, או פנו ללביא.");
+   }else if(r&&r.error==="bad_code"&&!transportFailed){
+    var left=noteBadCode();
+    if(left<=0)
+     showError("יותר מדי ניסיונות קוד שגויים. הכניסה בקוד נעולה ל־15 דקות. מי שכבר נכנס מהמכשיר הזה לא מושפע.");
+    else if(left<=2)
+     showError("הקוד לא נכון או שכבר נוצל. נשארו "+left+" ניסיונות לפני נעילה זמנית של 15 דקות.");
+    else
+     showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
+   }else if(transportFailed)
     showError("הקוד לא נכון או שכבר נוצל בניסיון הקודם. בקשו מלביא קוד חדש ונסו שוב.");
    else
     showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
@@ -2612,7 +2662,7 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
   function fetchAttempt(base,next){
    var ctrl=null,timer=null;
    try{ctrl=new AbortController();timer=window.setTimeout(function(){ctrl.abort()},10000)}catch(e){}
-   fetch(base+"?action=redeem&code="+encodeURIComponent(code)+"&callback=gateCb",
+   fetch(base+"?action=redeem&code="+encodeURIComponent(code)+"&device="+encodeURIComponent(deviceIdForGate())+"&callback=gateCb",
     {credentials:"omit",cache:"no-store",signal:ctrl?ctrl.signal:undefined})
    .then(function(resp){return resp.text()})
    .then(function(text){
@@ -2654,7 +2704,7 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
    var base=jsonpBases[i];
    var sep=base.indexOf("?")>=0?"":"?";
    var sc=document.createElement("script");
-   sc.src=base+sep+"action=redeem&code="+encodeURIComponent(code)+"&callback="+cbName;
+   sc.src=base+sep+"action=redeem&code="+encodeURIComponent(code)+"&device="+encodeURIComponent(deviceIdForGate())+"&callback="+cbName;
    sc.onerror=fail;
    document.body.appendChild(sc);
   }
@@ -2675,6 +2725,8 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
     return;
    }
    errorEl.hidden=true;
+   lsSet("hoker-user-name-v1",name.trim());
+   lsSet("hoker-user-course-v1",course.trim());
    try{
     fetch(GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/"),{method:"POST",mode:"no-cors",credentials:"omit",
      body:new URLSearchParams({action:"request",name:name.trim(),course:course.trim(),phone:phone.trim()})})
@@ -2686,6 +2738,8 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
    ev.preventDefault();
    var code=((document.getElementById("gateCode")||{}).value||"").trim();
    if(!code){showError("הכניסו את הקוד שקיבלתם מלביא.");return}
+   var lockMin=codeLockRemainingMin();
+   if(lockMin>0){showError("הכניסה בקוד נעולה זמנית אחרי ניסיונות שגויים. נסו שוב בעוד כ־"+lockMin+" דקות, או פנו ללביא.");return}
    redeemCode(code);
   });
   var have=document.getElementById("gateHaveCode");
@@ -4174,6 +4228,311 @@ document.addEventListener("keydown",function(ev){
 },true);
 
 /* מבחן מדדים נפתח ישירות מהכפתור בתיק האישי */
+})();
+</script>
+
+
+<!-- ===== הגנות תוכן: סימן מים אישי + מדיה מוצפנת + התראת ניסיונות =====
+     סימן מים חלש מעל כל היישומון אחרי כניסה (שם אם ידוע במכשיר,
+     אחרת/בנוסף מזהה קצר מהאסימון שהמנהל יכול לשייך לאדם).
+     תמונות וסרטון ההנצחה מגיעים מוצפנים באותו מפתח תוכן שכבר במכשיר
+     מאושר ומפוענחים בזיכרון בלבד — כתובת ישירה לקובץ נותנת טקסט מוצפן.
+     מי שכבר בפנים לא צריך קוד חדש. -->
+<style id="hoker-protection-css">
+#hokerWatermark{position:fixed;inset:-25vmax;z-index:2147483000;pointer-events:none;overflow:hidden;display:none}
+html.gate-approved #hokerWatermark{display:block}
+#hokerWatermark .wm-grid{position:absolute;inset:0;transform:rotate(-24deg);display:grid;grid-template-columns:repeat(3,1fr);align-content:space-around;justify-items:center;gap:16vh 3vw}
+#hokerWatermark span{font:700 15px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:rgba(96,126,172,.10);text-shadow:0 1px 0 rgba(255,255,255,.10),0 -1px 0 rgba(10,20,40,.07);white-space:nowrap;-webkit-user-select:none;user-select:none}
+#hokerMediaMsg{position:fixed;inset-inline:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:2147483001;background:#10264a;color:#fff;border-radius:14px;padding:13px 16px;font-weight:800;font-size:15.5px;text-align:center;box-shadow:0 10px 30px rgba(16,38,74,.35)}
+#hokerMediaMsg[hidden]{display:none}
+.mem-video-wrap.hoker-decrypting .mem-play{opacity:.55;pointer-events:none}
+@media print{#hokerWatermark{display:block}}
+</style>
+<script id="hoker-protection">
+(function(){
+ "use strict";
+ if(document.documentElement.dataset.hatchView==="widget")return;
+ var SERVER="https://script.google.com/macros/s/AKfycbwaaE9HLJgZeu-LimpPcRFdm88Jy-ETrmIzQXF4ZjT8ujjvrQGItiX3_XcFmFw8Btye/exec";
+ var PLACEHOLDER="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+ function lsGet(k){try{return window.localStorage.getItem(k)}catch(e){return null}}
+ function lsSet(k,v){try{window.localStorage.setItem(k,v)}catch(e){}}
+ function lsDel(k){try{window.localStorage.removeItem(k)}catch(e){}}
+ function deviceId(){
+  var id=lsGet("hoker-device-id-v1");
+  if(id)return id;
+  try{
+   var a=new Uint8Array(16);window.crypto.getRandomValues(a);
+   id=Array.prototype.map.call(a,function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+  }catch(e){id="d"+Date.now().toString(36)+Math.floor(Math.random()*1e12).toString(36)}
+  lsSet("hoker-device-id-v1",id);
+  return id;
+ }
+ deviceId();
+
+ /* ---------- סימן מים אישי ---------- */
+ var wmText="";
+ function buildWatermark(){
+  var el=document.getElementById("hokerWatermark");
+  if(!el){
+   el=document.createElement("div");
+   el.id="hokerWatermark";
+   el.setAttribute("aria-hidden","true");
+   document.body.appendChild(el);
+  }
+  if(el.dataset.text===wmText&&el.firstChild)return;
+  el.dataset.text=wmText;
+  var grid=document.createElement("div");
+  grid.className="wm-grid";
+  for(var i=0;i<18;i++){
+   var sp=document.createElement("span");
+   sp.textContent=wmText;
+   grid.appendChild(sp);
+  }
+  el.textContent="";
+  el.appendChild(grid);
+ }
+ function b64url(bytes){
+  var bin="";
+  for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+  return window.btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ }
+ function refreshWatermark(){
+  if(!document.documentElement.classList.contains("gate-approved"))return;
+  var name=(lsGet("hoker-user-name-v1")||"").trim();
+  var token=lsGet("hoker-gate-token-v2")||"";
+  function done(id){
+   var date="";
+   try{date=new Date().toLocaleDateString("he-IL")}catch(e){}
+   wmText=(name?name+" • ":"")+"מילון כיס לחוקר • "+id+(date?" • "+date:"");
+   buildWatermark();
+  }
+  if(token&&window.crypto&&crypto.subtle&&window.TextEncoder){
+   crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)).then(function(buf){
+    var id=b64url(new Uint8Array(buf)).slice(0,8);
+    done(id.slice(0,4)+"-"+id.slice(4));
+   },function(){done(deviceId().slice(0,4)+"-"+deviceId().slice(4,8))});
+  }else{
+   done(deviceId().slice(0,4)+"-"+deviceId().slice(4,8));
+  }
+ }
+ /* שם למי שנכנס לפני סימן המים: שאילתת verify ברקע פעם אחת, בלי
+    להשפיע על הכניסה — כישלון פשוט משאיר את המזהה הקצר. */
+ var nameFetchTried=false;
+ function fetchNameIfNeeded(){
+  if(nameFetchTried)return;
+  if(!document.documentElement.classList.contains("gate-approved"))return;
+  if((lsGet("hoker-user-name-v1")||"").trim())return;
+  var token=lsGet("hoker-gate-token-v2")||"";
+  if(!token||!window.fetch)return;
+  nameFetchTried=true;
+  window.setTimeout(function(){
+   fetch(SERVER,{method:"POST",credentials:"omit",cache:"no-store",
+    headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({action:"verify",token:token})})
+   .then(function(r){return r.text()})
+   .then(function(t){
+    var d=null;try{d=JSON.parse(t)}catch(e){}
+    if(d&&d.ok&&d.name){
+     lsSet("hoker-user-name-v1",String(d.name).trim());
+     if(d.course)lsSet("hoker-user-course-v1",String(d.course).trim());
+     refreshWatermark();
+    }
+   }).catch(function(){});
+  },2500);
+ }
+
+ /* ---------- התראת ניסיונות קוד לשרת (מייל ללביא אחרי עדכון השרת) ---------- */
+ function sendAttemptAlert(){
+  var raw=lsGet("hoker-attempt-alert-pending");
+  if(!raw||!window.fetch)return;
+  var payload=null;try{payload=JSON.parse(raw)}catch(e){}
+  if(!payload)return;
+  payload.action="attempt_alert";
+  payload.device=payload.device||deviceId();
+  fetch(SERVER,{method:"POST",credentials:"omit",cache:"no-store",
+   headers:{"Content-Type":"text/plain;charset=utf-8"},
+   body:JSON.stringify(payload)})
+  .then(function(r){return r.text()})
+  .then(function(t){
+   var d=null;try{d=JSON.parse(t)}catch(e){}
+   if(d&&d.ok)lsDel("hoker-attempt-alert-pending");
+  }).catch(function(){});
+ }
+
+ /* ---------- מדיה מוצפנת ---------- */
+ var PROTECTED=/^assets\/(?:card-[^/]+\.webp|eliran-[^/]+\.(?:jpg|mp4)|shabbat-parasha[^/]*\.jpg|nutrition-tips\.jpg)$/;
+ var MIME={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",mp4:"video/mp4"};
+ function protectedPath(src){
+  if(!src||src.indexOf("data:")===0||src.indexOf("blob:")===0)return null;
+  var p=String(src).split(/[?#]/)[0];
+  var i=p.indexOf("assets/");
+  if(i<0)return null;
+  p=p.slice(i);
+  try{p=decodeURIComponent(p)}catch(e){}
+  return PROTECTED.test(p)?p:null;
+ }
+ function keyBytes(){
+  var k=lsGet("hoker-content-key-v2");
+  if(!k)return null;
+  try{
+   var bin=window.atob(k.replace(/-/g,"+").replace(/_/g,"/"));
+   var out=new Uint8Array(bin.length);
+   for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+   return out.length===32?out:null;
+  }catch(e){return null}
+ }
+ var keyPromise=null;
+ function importKey(){
+  if(keyPromise)return keyPromise;
+  var kb=keyBytes();
+  if(!kb||!window.crypto||!crypto.subtle)return Promise.reject(new Error("no_key"));
+  keyPromise=crypto.subtle.importKey("raw",kb,{name:"AES-GCM"},false,["decrypt"]);
+  return keyPromise;
+ }
+ var blobCache={};
+ function assetBlobUrl(path){
+  if(blobCache[path])return blobCache[path];
+  var ext=(path.split(".").pop()||"").toLowerCase();
+  var mime=MIME[ext]||"application/octet-stream";
+  blobCache[path]=fetch(path,{credentials:"same-origin",cache:"force-cache"})
+   .then(function(r){if(!r.ok)throw new Error("fetch_"+r.status);return r.arrayBuffer()})
+   .then(function(buf){
+    var bytes=new Uint8Array(buf);
+    var magic="HOKENC1\n",isEnc=bytes.length>20;
+    if(isEnc)for(var i=0;i<8;i++)if(bytes[i]!==magic.charCodeAt(i)){isEnc=false;break}
+    if(!isEnc)return new Blob([buf],{type:mime}); /* מעבר/מטמון ישן: קובץ גלוי */
+    return importKey().then(function(key){
+     return crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(8,20)},key,bytes.slice(20));
+    }).then(function(pt){return new Blob([pt],{type:mime})});
+   })
+   .then(function(blob){return URL.createObjectURL(blob)})
+   .catch(function(err){delete blobCache[path];throw err});
+  return blobCache[path];
+ }
+ function mediaMsg(text){
+  var el=document.getElementById("hokerMediaMsg");
+  if(!el){
+   el=document.createElement("div");
+   el.id="hokerMediaMsg";el.setAttribute("role","status");
+   document.body.appendChild(el);
+  }
+  el.textContent=text;el.hidden=false;
+  window.clearTimeout(mediaMsg._t);
+  mediaMsg._t=window.setTimeout(function(){el.hidden=true},4500);
+ }
+ var io=null;
+ function decryptImg(img){
+  var path=img.dataset.hokerPath;
+  if(!path||img.dataset.hokerDone===path)return;
+  img.dataset.hokerDone=path;
+  assetBlobUrl(path).then(function(url){
+   if(img.dataset.hokerPath===path)img.setAttribute("src",url);
+  },function(){
+   if(img.dataset.hokerDone===path)delete img.dataset.hokerDone;
+  });
+ }
+ function handleImg(img){
+  var path=protectedPath(img.getAttribute("src"));
+  if(!path)return;
+  img.dataset.hokerPath=path;
+  img.draggable=false;
+  img.removeAttribute("srcset");
+  if(img.getAttribute("src")!==PLACEHOLDER)img.setAttribute("src",PLACEHOLDER);
+  if(io)io.observe(img);else decryptImg(img);
+ }
+ function handleVideo(v){
+  try{v.disablePictureInPicture=true}catch(e){}
+  v.setAttribute("disablepictureinpicture","");
+  try{if(v.controlsList){v.controlsList.add("nodownload");v.controlsList.add("noremoteplayback")}}catch(e){}
+  try{v.disableRemotePlayback=true}catch(e){}
+  var poster=protectedPath(v.getAttribute("poster"));
+  if(poster){
+   v.removeAttribute("poster");
+   assetBlobUrl(poster).then(function(url){v.setAttribute("poster",url)},function(){});
+  }
+  var path=protectedPath(v.getAttribute("src"));
+  if(path){
+   v.dataset.hokerVideoPath=path;
+   v.removeAttribute("src");
+   v.preload="none";
+  }
+  var sources=v.querySelectorAll("source");
+  for(var i=0;i<sources.length;i++){
+   var sp=protectedPath(sources[i].getAttribute("src"));
+   if(sp){v.dataset.hokerVideoPath=sp;sources[i].removeAttribute("src")}
+  }
+ }
+ function scan(root){
+  if(!root||root.nodeType!==1)return;
+  if(root.tagName==="IMG")handleImg(root);
+  if(root.tagName==="VIDEO")handleVideo(root);
+  var imgs=root.querySelectorAll?root.querySelectorAll("img"):[]; 
+  for(var i=0;i<imgs.length;i++)handleImg(imgs[i]);
+  var vids=root.querySelectorAll?root.querySelectorAll("video"):[];
+  for(var j=0;j<vids.length;j++)handleVideo(vids[j]);
+ }
+ if(window.IntersectionObserver){
+  io=new IntersectionObserver(function(entries){
+   entries.forEach(function(en){
+    if(en.isIntersecting){io.unobserve(en.target);decryptImg(en.target)}
+   });
+  },{rootMargin:"500px 0px"});
+ }
+ /* ניגון סרטון מוצפן: פענוח רק בלחיצת ניגון, לא בטעינת העמוד */
+ document.addEventListener("click",function(e){
+  var btn=e.target&&e.target.closest?e.target.closest("#mem-play,#mem-pp,.mem-tap,#mem-fs-btn"):null;
+  if(!btn)return;
+  var v=document.getElementById("mem-video");
+  if(!v||!v.dataset.hokerVideoPath||v.dataset.hokerVideoReady)return;
+  e.preventDefault();e.stopPropagation();
+  if(v.dataset.hokerVideoLoading)return;
+  v.dataset.hokerVideoLoading="1";
+  var wrap=document.getElementById("mem-video-wrap");
+  if(wrap)wrap.classList.add("hoker-decrypting");
+  var wantFs=btn.id==="mem-fs-btn";
+  assetBlobUrl(v.dataset.hokerVideoPath).then(function(url){
+   v.dataset.hokerVideoReady="1";
+   delete v.dataset.hokerVideoLoading;
+   if(wrap)wrap.classList.remove("hoker-decrypting");
+   v.setAttribute("src",url);
+   try{v.load()}catch(err){}
+   if(wantFs&&typeof window.memVideoFs==="function")window.memVideoFs();
+   else if(typeof window.memVideoPlay==="function")window.memVideoPlay();
+   else{var p=v.play();if(p&&p.catch)p.catch(function(){})}
+  },function(){
+   delete v.dataset.hokerVideoLoading;
+   if(wrap)wrap.classList.remove("hoker-decrypting");
+   mediaMsg("טעינת הסרטון נכשלה. בדקו חיבור ונסו שוב.");
+  });
+ },true);
+
+ function tick(){
+  refreshWatermark();
+  fetchNameIfNeeded();
+  scan(document.body);
+ }
+ var mo=new MutationObserver(function(muts){
+  muts.forEach(function(m){
+   if(m.type==="attributes"){
+    if(m.target.tagName==="IMG")handleImg(m.target);
+    if(m.target.tagName==="VIDEO")handleVideo(m.target);
+    if(m.target===document.documentElement)tick();
+   }else{
+    m.addedNodes.forEach(function(n){scan(n)});
+    if(!document.getElementById("hokerWatermark")&&wmText)buildWatermark();
+   }
+  });
+ });
+ mo.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+ if(document.body)mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["src","poster"]});
+ window.setInterval(tick,4000);
+ tick();
+ sendAttemptAlert();
+ window.__hokerProtection={
+  deviceId:deviceId,
+  refreshWatermark:refreshWatermark,
+  sendAttemptAlert:sendAttemptAlert
+ };
 })();
 </script>
 
