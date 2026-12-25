@@ -3312,6 +3312,7 @@ function renderCat(id){
  else{
   if(id==="madadim")h+='<button type="button" class="pf-newbtn" data-pf="open-madadim" style="background:var(--grn)">פתיחת מחשבון מבחן מדדים</button>';
   h+='<button type="button" class="pf-newbtn" data-pf="form-open">+ '+esc(cat.addLabel)+"</button>";
+  if(id==="madadim")h+='<div class="nutri-card"><h3>10 טיפים לתזונה בריאה ומאוזנת</h3><p>לחצו על התמונה להגדלה ולקריאה נוחה.</p><button type="button" class="nutri-btn" onclick="openNutritionTips()" aria-label="הגדלת תמונת טיפים לתזונה בריאה ומאוזנת"><img src="assets/nutrition-tips.jpg" alt="10 טיפים לתזונה בריאה ומאוזנת" width="1600" height="1112" loading="lazy" decoding="async"></button></div>';
  }
  if(!list.length&&!view.formOpen){
   h+='<div class="pf-empty">אין עדיין רשומות בקטגוריה הזו.<br>לחצו על הכפתור למעלה והוסיפו את הראשונה.</div>';
@@ -3579,6 +3580,8 @@ inner.addEventListener("change",function(ev){
 });
 document.addEventListener("keydown",function(ev){
  if(overlay.hidden)return;
+ var nov=document.getElementById("nutriOverlay");
+ if(nov&&!nov.hidden)return;
  if(ev.key==="Escape"){
   if(view.name==="cat"){
    view={name:"home",cat:null,formOpen:false,editId:null,confirmDel:null,confirmAction:null,pickerOpen:view.pickerOpen,msg:""};
@@ -3716,10 +3719,26 @@ body.md-open{overflow:hidden}
 .md-tgrid th,.md-tgrid td{border:1px solid var(--line);padding:5px 9px;text-align:center;background:#fff}
 .md-tgrid th{background:var(--chip);color:var(--navy);font-weight:900}
 .md-foot{color:var(--mut);font-size:14px;line-height:1.6;margin:2px 2px 0}
+.nutri-card{background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow);margin:18px 0}
+.nutri-card h3{margin:0 0 4px;font-size:19px;font-weight:900;color:var(--navy)}
+.nutri-card p{margin:0 0 12px;color:var(--mut);font-size:14.5px;font-weight:700}
+.nutri-btn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;font-family:inherit}
+.nutri-btn img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+.nutri-overlay{position:fixed;inset:0;z-index:320;background:#0a1120;display:flex;flex-direction:column}
+.nutri-overlay[hidden]{display:none!important}
+.nutri-bar{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff}
+.nutri-bar span{flex:1;font-size:16.5px;font-weight:900}
+.nutri-close{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.10);color:#fff;font:inherit;font-weight:900;font-size:16px;border-radius:999px;padding:10px 18px;min-height:48px;cursor:pointer}
+.nutri-stage{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(14px + env(safe-area-inset-bottom,0px))}
+.nutri-stage img{display:block;width:1600px;max-width:none;height:auto;border-radius:8px}
 @media print{.md-overlay{display:none!important}}
 </style>
 <div class="md-overlay" id="mdOverlay" hidden role="dialog" aria-modal="true" aria-label="מבחן מדדים">
 <div class="md-inner" id="mdInner"></div>
+</div>
+<div class="nutri-overlay" id="nutriOverlay" hidden role="dialog" aria-modal="true" aria-label="10 טיפים לתזונה בריאה ומאוזנת">
+<div class="nutri-bar"><span>10 טיפים לתזונה בריאה ומאוזנת</span><button type="button" class="nutri-close" onclick="closeNutritionTips()">סגירה ✕</button></div>
+<div class="nutri-stage" id="nutriStage"><img src="assets/nutrition-tips.jpg" alt="10 טיפים לתזונה בריאה ומאוזנת" width="1600" height="1112" decoding="async"></div>
 </div>
 <script>
 /* ===== מבחן מדדים =====
@@ -3907,6 +3926,7 @@ function render(){
  }else{
   h+='<div class="md-card"><p style="margin:0;font-weight:800;color:var(--mut)">בחרו גברים או נשים כדי להכניס תוצאות ולקבל ציון.</p></div>';
  }
+ h+='<div class="nutri-card"><h3>10 טיפים לתזונה בריאה ומאוזנת</h3><p>לחצו על התמונה להגדלה ולקריאה נוחה.</p><button type="button" class="nutri-btn" onclick="openNutritionTips()" aria-label="הגדלת תמונת טיפים לתזונה בריאה ומאוזנת"><img src="assets/nutrition-tips.jpg" alt="10 טיפים לתזונה בריאה ומאוזנת" width="1600" height="1112" loading="lazy" decoding="async"></button></div>';
  inner.innerHTML=h;
  updateResult();
 }
@@ -4032,6 +4052,24 @@ document.addEventListener("keydown",function(ev){
   ev.stopPropagation();
   closeMadadim();
  }
+},true);
+
+window.openNutritionTips=function(){
+ var ov=document.getElementById("nutriOverlay");
+ if(!ov)return;
+ ov.hidden=false;
+ var st=document.getElementById("nutriStage");
+ if(st){st.scrollTop=0;st.scrollLeft=0}
+ var btn=ov.querySelector(".nutri-close");
+ if(btn)btn.focus();
+};
+window.closeNutritionTips=function(){
+ var ov=document.getElementById("nutriOverlay");
+ if(ov)ov.hidden=true;
+};
+document.addEventListener("keydown",function(ev){
+ var ov=document.getElementById("nutriOverlay");
+ if(ov&&!ov.hidden&&ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();window.closeNutritionTips()}
 },true);
 
 /* מבחן מדדים נפתח ישירות מהכפתור בתיק האישי */
