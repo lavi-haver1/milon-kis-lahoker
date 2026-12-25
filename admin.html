@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>מילון כיס לחוקר — מנהל</title>
+<link rel="icon" href="icon.webp">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:#f4f6fb;color:#12233f}
+  main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:26px;margin:8px 0 2px;text-align:center}
+  .sub{text-align:center;color:#5a6b87;margin:0 0 18px}
+  .card{background:#fff;border:1px solid #dbe3f0;border-radius:16px;padding:16px;margin:0 0 14px;box-shadow:0 2px 10px rgba(18,35,63,.05)}
+  label{display:block;font-weight:700;margin:0 0 6px}
+  input{width:100%;padding:13px;border:1px solid #b9c6dc;border-radius:12px;font-size:17px;background:#fff;color:#12233f}
+  button{border:0;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+  .primary{background:#16305c;color:#fff;width:100%;margin-top:12px}
+  .ghost{background:#eef2f9;color:#16305c}
+  .danger{background:#fdecec;color:#a11}
+  .wa{background:#1faa55;color:#fff;text-decoration:none;display:inline-block;border-radius:12px;padding:12px 16px;font-weight:700}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .row button,.row a{flex:1;text-align:center}
+  .msg{padding:12px;border-radius:12px;margin:0 0 14px;display:none}
+  .msg.err{display:block;background:#fdecec;color:#8c1414}
+  .msg.ok{display:block;background:#e7f6ec;color:#145c2e}
+  h2{font-size:19px;margin:22px 0 10px}
+  .person{margin:0 0 10px}
+  .person .name{font-size:18px;font-weight:800}
+  .meta{color:#5a6b87;margin-top:2px;line-height:1.5}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;background:#eef2f9;color:#16305c}
+  .code{font-size:40px;font-weight:900;letter-spacing:6px;text-align:center;direction:ltr;margin:8px 0}
+  .counts{display:flex;gap:8px;flex-wrap:wrap}
+  .counts span{background:#fff;border:1px solid #dbe3f0;border-radius:999px;padding:6px 12px;font-weight:700}
+  .hidden{display:none}
+  .small{font-size:13px;color:#5a6b87;text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>מילון כיס לחוקר</h1>
+  <p class="sub">דף מנהל — ללביא בלבד</p>
+
+  <div id="msg" class="msg"></div>
+
+  <section id="login" class="card">
+    <label for="adminKey">מפתח מנהל</label>
+    <input id="adminKey" type="password" autocomplete="current-password" placeholder="הכניסו את מפתח המנהל">
+    <button class="primary" id="loginBtn">כניסה</button>
+    <p class="small">המפתח נשמר רק במכשיר הזה, לא נשלח לאף אחד חוץ מהשרת.</p>
+  </section>
+
+  <section id="panel" class="hidden">
+    <div class="card">
+      <div class="counts" id="counts"></div>
+      <div class="row">
+        <button class="ghost" id="refreshBtn">רענון</button>
+        <button class="ghost" id="forgetBtn">שכח מפתח במכשיר</button>
+      </div>
+    </div>
+    <div id="codeBox"></div>
+    <div id="lists"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+var SERVER = "https://script.google.com/macros/s/AKfycbwaaE9HLJgZeu-LimpPcRFdm88Jy-ETrmIzQXF4ZjT8ujjvrQGItiX3_XcFmFw8Btye/exec";
+var APP_LINK = "https://lavi-haver1.github.io/milon-kis-lahoker/";
+var KEY_STORE = "hoker-admin-key-v1";
+var adminKey = "";
+var requests = [];
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function showMsg(text, ok){
+  var m = $("msg"); m.textContent = text;
+  m.className = "msg " + (ok ? "ok" : "err");
+  if (ok) setTimeout(function(){ m.className = "msg"; }, 4000);
+}
+
+/* POST JSON בלי עוגיות גוגל (כמו תיקון הכניסה) — עובד גם כשהדפדפן מחובר לחשבון גוגל */
+function api(payload){
+  payload.admin = adminKey;
+  var bases = [SERVER, SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/")];
+  function attempt(i){
+    if (i >= bases.length) return Promise.reject(new Error("network"));
+    return fetch(bases[i], {
+      method: "POST", credentials: "omit",
+      headers: {"Content-Type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(payload)
+    }).then(function(r){ return r.text(); }).then(function(t){
+      var data;
+      try { data = JSON.parse(t); } catch(e){ throw new Error("bad_response"); }
+      return data;
+    }).catch(function(){ return attempt(i + 1); });
+  }
+  return attempt(0);
+}
+
+function waPhone(phone){
+  var d = String(phone||"").replace(/\D/g,"");
+  if (!d) return "";
+  if (d.indexOf("972") === 0) return d;
+  if (d.charAt(0) === "0") return "972" + d.slice(1);
+  return "972" + d; /* אפס מוביל שאבד בגיליון */
+}
+function fmtDate(v){
+  if (!v) return "";
+  var d = new Date(v);
+  if (isNaN(d)) return String(v);
+  return d.toLocaleDateString("he-IL") + " " +
+         d.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit"});
+}
+var STATUS = {
+  pending:  {title:"ממתינים לאישור", badge:"ממתין"},
+  approved: {title:"אושרו — טרם נכנסו", badge:"אושר"},
+  entered:  {title:"נכנסו", badge:"בפנים"},
+  rejected: {title:"נדחו / בוטלו", badge:"נדחה"}
+};
+function groupOf(r){
+  if (r.revoked) return "rejected";
+  return STATUS[r.status] ? r.status : "pending";
+}
+
+function render(){
+  var groups = {pending:[],approved:[],entered:[],rejected:[]};
+  requests.forEach(function(r){ groups[groupOf(r)].push(r); });
+  $("counts").innerHTML =
+    "<span>ממתינים: " + groups.pending.length + "</span>" +
+    "<span>אושרו: " + groups.approved.length + "</span>" +
+    "<span>בפנים: " + groups.entered.length + "</span>";
+  var html = "";
+  ["pending","approved","entered","rejected"].forEach(function(g){
+    if (!groups[g].length) return;
+    html += "<h2>" + STATUS[g].title + " (" + groups[g].length + ")</h2>";
+    groups[g].slice().reverse().forEach(function(r){
+      var phone = waPhone(r.phone);
+      html += '<div class="card person">' +
+        '<div class="name">' + esc(r.name) + ' <span class="badge">' +
+          (r.revoked ? "בוטל" : STATUS[g].badge) + "</span></div>" +
+        '<div class="meta">' + esc(r.course) +
+          (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
+          (r.created ? "<br>" + esc(fmtDate(r.created)) : "") + "</div>" +
+        '<div class="row">' +
+          '<button class="ghost" data-act="approve" data-id="' + esc(r.id) + '">' +
+            (g === "pending" ? "אשר והוצא קוד" : "קוד חדש") + "</button>" +
+          (g === "pending"
+            ? '<button class="danger" data-act="reject" data-id="' + esc(r.id) + '">דחה</button>'
+            : "") +
+          (g === "entered" || g === "approved"
+            ? '<button class="danger" data-act="revoke" data-id="' + esc(r.id) + '">בטל גישה</button>'
+            : "") +
+          (phone
+            ? '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + phone + '">וואטסאפ</a>'
+            : "") +
+        "</div></div>";
+    });
+  });
+  $("lists").innerHTML = html || '<div class="card">אין בקשות.</div>';
+}
+
+function load(){
+  showMsg("טוען…", true);
+  return api({action:"list"}).then(function(data){
+    if (!data.ok) throw new Error(data.error || "error");
+    requests = data.requests || [];
+    $("login").classList.add("hidden");
+    $("panel").classList.remove("hidden");
+    $("msg").className = "msg";
+    render();
+  }).catch(function(e){
+    if (e.message === "unauthorized") showMsg("מפתח מנהל שגוי.");
+    else showMsg("הטעינה נכשלה. בדקו חיבור ונסו שוב.");
+  });
+}
+
+function approve(id){
+  api({action:"approve", id:id}).then(function(data){
+    if (!data.ok) throw new Error(data.error || "error");
+    var phone = waPhone(data.phone);
+    var text = "היי " + data.name + ", אושרת למילון כיס לחוקר ✓\n" +
+      "הקישור: " + APP_LINK + "\n" +
+      "הקוד החד־פעמי שלך: " + data.code + "\n" +
+      "פותחים את הקישור, לוחצים \"כבר קיבלתם קוד מלביא?\", מכניסים את הקוד ונכנסים מיד. " +
+      "מומלץ לשמור למסך הבית.";
+    $("codeBox").innerHTML =
+      '<div class="card"><div style="text-align:center;font-weight:700">קוד חד־פעמי ל' +
+      esc(data.name) + '</div><div class="code">' + esc(data.code) + "</div>" +
+      '<div class="row"><button class="ghost" id="copyCode">העתקת הקוד</button>' +
+      (phone ? '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + phone +
+               "?text=" + encodeURIComponent(text) + '">שליחה בוואטסאפ</a>' : "") +
+      "</div></div>";
+    $("copyCode").onclick = function(){
+      if (navigator.clipboard) navigator.clipboard.writeText(data.code);
+      showMsg("הקוד הועתק.", true);
+    };
+    window.scrollTo({top:0, behavior:"smooth"});
+    load();
+  }).catch(function(){ showMsg("האישור נכשל. נסו שוב."); });
+}
+
+$("lists").addEventListener("click", function(e){
+  var btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  var act = btn.getAttribute("data-act"), id = btn.getAttribute("data-id");
+  if (act === "approve") { approve(id); return; }
+  var q = act === "reject" ? "לדחות את הבקשה?" : "לבטל את הגישה של המשתמש הזה?";
+  if (!confirm(q)) return;
+  api({action:act, id:id}).then(function(data){
+    if (!data.ok) throw new Error(data.error || "error");
+    showMsg(act === "reject" ? "הבקשה נדחתה." : "הגישה בוטלה.", true);
+    load();
+  }).catch(function(){ showMsg("הפעולה נכשלה. נסו שוב."); });
+});
+
+$("loginBtn").onclick = function(){
+  adminKey = $("adminKey").value.trim();
+  if (!adminKey) { showMsg("הכניסו מפתח מנהל."); return; }
+  try { localStorage.setItem(KEY_STORE, adminKey); } catch(e){}
+  load();
+};
+$("adminKey").addEventListener("keydown", function(e){
+  if (e.key === "Enter") $("loginBtn").click();
+});
+$("refreshBtn").onclick = load;
+$("forgetBtn").onclick = function(){
+  try { localStorage.removeItem(KEY_STORE); } catch(e){}
+  adminKey = ""; requests = [];
+  $("panel").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("adminKey").value = "";
+};
+
+try { adminKey = localStorage.getItem(KEY_STORE) || ""; } catch(e){}
+if (adminKey) load();
+</script>
+</body>
+</html>
