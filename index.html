@@ -2585,15 +2585,49 @@ var CONTENT_MAIN_B64="1IH2VYxhgKcUu9P9ZUYM4+xhqCql1iCtdiGbVIYKiQAInTDaIU9lTOYYIi
  function redeemCode(code){
   errorEl.hidden=true;
   root.classList.add("gate-checking");
-  /* בדפדפן שמחובר לחשבון גוגל אחר, script.google.com עלול להחזיר
-     דף שגיאה במקום JS והסקריפט נכשל (onerror) אף שהשרת תקין.
-     לכן מנסים כמה כתובות לאותו שרת: קודם /a/gmail.com/ (המעקף
-     המוכר לבעיה), אחר כך הכתובת הרגילה, ואז עם authuser=0. */
+  /* בדפדפן שמחובר לחשבון גוגל, script.google.com עלול להחזיר דף
+     שגיאה במקום JS (כמו בגלישה רגילה של לביא; בסתר זה עובד).
+     הפתרון: fetch עם credentials:"omit" — בלי עוגיות גוגל בכלל,
+     כמו גלישה בסתר — והתשובה קריאה כי השרת מחזיר
+     Access-Control-Allow-Origin: *. אם זה נכשל, נופלים ל־JSONP
+     בכתובות חלופיות ול־authuser שונים. */
   var agmail=GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/");
-  var attempts=[agmail,GATE_SERVER,agmail+"?authuser=0&",GATE_SERVER+"?authuser=0&"];
   var transportFailed=false;
-  function attempt(i){
-   if(i>=attempts.length){
+  function handleResult(r){
+   if(r&&r.ok&&r.content_key){
+    var key=normalizeKey(r.content_key);
+    var ok=false;
+    try{ok=b64ToBytes(key).length===32}catch(e){ok=false}
+    if(ok){tryActivate(key,r.token||null,"code");return}
+   }
+   lockGate();
+   if(transportFailed)
+    showError("הקוד לא נכון או שכבר נוצל בניסיון הקודם. בקשו מלביא קוד חדש ונסו שוב.");
+   else
+    showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
+  }
+  function fetchAttempt(base,next){
+   var ctrl=null,timer=null;
+   try{ctrl=new AbortController();timer=window.setTimeout(function(){ctrl.abort()},10000)}catch(e){}
+   fetch(base+"?action=redeem&code="+encodeURIComponent(code)+"&callback=gateCb",
+    {credentials:"omit",cache:"no-store",signal:ctrl?ctrl.signal:undefined})
+   .then(function(resp){return resp.text()})
+   .then(function(text){
+    if(timer)window.clearTimeout(timer);
+    var m=text.match(/^[A-Za-z_$][\w$]*\(([\s\S]*)\)\s*;?\s*$/);
+    if(!m)throw new Error("bad response");
+    handleResult(JSON.parse(m[1]));
+   })
+   .catch(function(){
+    if(timer)window.clearTimeout(timer);
+    transportFailed=true;
+    next();
+   });
+  }
+  var jsonpBases=[agmail,GATE_SERVER,
+   GATE_SERVER+"?authuser=1&",GATE_SERVER+"?authuser=2&",GATE_SERVER+"?authuser=3&"];
+  function jsonpAttempt(i){
+   if(i>=jsonpBases.length){
     lockGate();
     showError("הבדיקה לא הצליחה. בדקו חיבור לאינטרנט ונסו שוב — אם הקוד כבר נוצל, בקשו מלביא קוד חדש.");
     return;
@@ -2605,33 +2639,25 @@ var CONTENT_MAIN_B64="1IH2VYxhgKcUu9P9ZUYM4+xhqCql1iCtdiGbVIYKiQAInTDaIU9lTOYYIi
     window.clearTimeout(timer);
     try{delete window[cbName]}catch(e){}
     transportFailed=true;
-    attempt(i+1);
+    jsonpAttempt(i+1);
    }
-   var timer=window.setTimeout(fail,12000);
+   var timer=window.setTimeout(fail,8000);
    window[cbName]=function(r){
     if(done)return;done=true;
     window.clearTimeout(timer);
     try{delete window[cbName]}catch(e){}
-    if(r&&r.ok&&r.content_key){
-     var key=normalizeKey(r.content_key);
-     var ok=false;
-     try{ok=b64ToBytes(key).length===32}catch(e){ok=false}
-     if(ok){tryActivate(key,r.token||null,"code");return}
-    }
-    lockGate();
-    if(transportFailed)
-     showError("הקוד לא נכון או שכבר נוצל בניסיון הקודם. בקשו מלביא קוד חדש ונסו שוב.");
-    else
-     showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
+    handleResult(r);
    };
-   var base=attempts[i];
+   var base=jsonpBases[i];
    var sep=base.indexOf("?")>=0?"":"?";
    var sc=document.createElement("script");
    sc.src=base+sep+"action=redeem&code="+encodeURIComponent(code)+"&callback="+cbName;
    sc.onerror=fail;
    document.body.appendChild(sc);
   }
-  attempt(0);
+  fetchAttempt(GATE_SERVER,function(){
+   fetchAttempt(agmail,function(){jsonpAttempt(0)});
+  });
  }
  (function(){
   var reqForm=document.getElementById("gateRequestForm");
@@ -2647,7 +2673,7 @@ var CONTENT_MAIN_B64="1IH2VYxhgKcUu9P9ZUYM4+xhqCql1iCtdiGbVIYKiQAInTDaIU9lTOYYIi
    }
    errorEl.hidden=true;
    try{
-    fetch(GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/"),{method:"POST",mode:"no-cors",
+    fetch(GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/"),{method:"POST",mode:"no-cors",credentials:"omit",
      body:new URLSearchParams({action:"request",name:name.trim(),course:course.trim(),phone:phone.trim()})})
      .catch(function(){});
    }catch(e){}
