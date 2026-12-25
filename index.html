@@ -2586,9 +2586,9 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
   if(req)req.hidden=false;
  }
 
- /* הגבלת ניסיונות קוד: 5 קודים שגויים -> נעילה מקומית 15 דקות
+ /* הגבלת ניסיונות קוד: 5 קודים שגויים -> נעילה מקומית 30 דקות
     והתראה לשרת (מייל ללביא אחרי עדכון השרת). מי שכבר בפנים לא מושפע. */
- var ATTEMPT_KEY="hoker-code-attempts-v1",ATTEMPT_LIMIT=5,ATTEMPT_LOCK_MS=15*60*1000;
+ var ATTEMPT_KEY="hoker-code-attempts-v1",ATTEMPT_LIMIT=5,ATTEMPT_LOCK_MS=30*60*1000;
  function attemptState(){try{return JSON.parse(lsGet(ATTEMPT_KEY)||"{}")||{}}catch(e){return{}}}
  function deviceIdForGate(){
   var id=lsGet("hoker-device-id-v1");
@@ -2612,7 +2612,7 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
   if(left<=0){
    st.lockedUntil=now+ATTEMPT_LOCK_MS;
    lsSet("hoker-attempt-alert-pending",JSON.stringify({
-    count:st.count,lockedMinutes:15,at:now,
+    count:st.count,lockedMinutes:30,at:now,
     name:lsGet("hoker-user-name-v1")||"",
     course:lsGet("hoker-user-course-v1")||"",
     device:deviceIdForGate()}));
@@ -2643,15 +2643,15 @@ var CONTENT_MAIN_B64="RMeO9Y8FbDg3Ksl0vsWaOzxfvaxD79aYuQmr8bQGq+p54mOljsl8Ad3bBe
    }
    lockGate();
    if(r&&r.error==="locked"){
-    var lockMs=((r.retry_after_sec||900)*1000);
+    var lockMs=((r.retry_after_sec||1800)*1000);
     lsSet(ATTEMPT_KEY,JSON.stringify({count:ATTEMPT_LIMIT,firstAt:Date.now(),lockedUntil:Date.now()+lockMs}));
     showError("יותר מדי ניסיונות קוד שגויים. הכניסה בקוד נעולה זמנית — נסו שוב בעוד כ־"+Math.max(1,Math.ceil(lockMs/60000))+" דקות, או פנו ללביא.");
    }else if(r&&r.error==="bad_code"&&!transportFailed){
     var left=noteBadCode();
     if(left<=0)
-     showError("יותר מדי ניסיונות קוד שגויים. הכניסה בקוד נעולה ל־15 דקות. מי שכבר נכנס מהמכשיר הזה לא מושפע.");
+     showError("יותר מדי ניסיונות קוד שגויים. הכניסה בקוד נעולה ל־30 דקות. מי שכבר נכנס מהמכשיר הזה לא מושפע.");
     else if(left<=2)
-     showError("הקוד לא נכון או שכבר נוצל. נשארו "+left+" ניסיונות לפני נעילה זמנית של 15 דקות.");
+     showError("הקוד לא נכון או שכבר נוצל. נשארו "+left+" ניסיונות לפני נעילה זמנית של 30 דקות.");
     else
      showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
    }else if(transportFailed)
