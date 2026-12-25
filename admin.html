@@ -35,6 +35,12 @@
   .counts span{background:#fff;border:1px solid #dbe3f0;border-radius:999px;padding:6px 12px;font-weight:700}
   .hidden{display:none}
   .small{font-size:13px;color:#5a6b87;text-align:center;margin-top:10px}
+  .entry-row{padding:10px 0;border-top:1px solid #e3eaf5}
+  .entry-row:first-of-type{border-top:0}
+  .badge.in{background:#e7f6ec;color:#145c2e}
+  .badge.fail{background:#fdecec;color:#a11}
+  .badge.lock{background:#fff3d6;color:#7a5200}
+  .note{color:#5a6b87;line-height:1.55;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -61,6 +67,7 @@
       </div>
     </div>
     <div id="codeBox"></div>
+    <div id="entryCheck"></div>
     <div id="lists"></div>
   </section>
 </main>
@@ -72,6 +79,7 @@ var APP_LINK = "https://lavi-haver1.github.io/milon-kis-lahoker/";
 var KEY_STORE = "hoker-admin-key-v1";
 var adminKey = "";
 var requests = [];
+var entryCheck = null; /* null=טרם נטען; {available:false}=שרת ישן; אחרת נתוני entry_check */
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
@@ -164,6 +172,110 @@ function render(){
   $("lists").innerHTML = html || '<div class="card">אין בקשות.</div>';
 }
 
+
+/* ===== בדיקת כניסות: מי בפנים, ניסיונות כושלים (אם השרת מדווח), שחרור נעילה ===== */
+function enteredAtOf(r, logTimes){
+  var v = r.entered_at || r.enteredAt || r.redeemed_at || r.redeemedAt || "";
+  if (!v && logTimes && r.name) v = logTimes[r.name] || "";
+  return v;
+}
+function renderEntryCheck(){
+  var box = $("entryCheck");
+  if (!box) return;
+  var entered = requests.filter(function(r){ return r.status === "entered" && !r.revoked; });
+  var approved = requests.filter(function(r){ return r.status === "approved" && !r.revoked; });
+  var ec = entryCheck;
+  var attempts = (ec && ec.available && ec.attempts) || {};
+  var events = (ec && ec.available && ec.events) || [];
+  var failed = events.filter(function(e){ return e.kind === "failed" || e.kind === "locked_local"; });
+  var logTimes = {};
+  events.forEach(function(e){
+    if (e.kind === "entered" && e.name && !logTimes[e.name]) logTimes[e.name] = e.t;
+  });
+  var now = Date.now();
+  var lockedUntil = Math.max(Number(attempts.global_locked_until || 0),
+    (attempts.devices || []).reduce(function(m,d){
+      return Math.max(m, Number(d.locked_until || 0)); }, 0));
+  var isLocked = lockedUntil > now;
+  var failedLabel = !ec ? "ניסיונות כושלים: בודק…"
+    : !ec.available ? "ניסיונות כושלים: יופיעו אחרי עדכון השרת"
+    : "ניסיונות כושלים: " + failed.length;
+  var html = '<h2>בדיקת כניסות</h2><div class="card">' +
+    '<div class="counts">' +
+      "<span>בפנים: " + entered.length + "</span>" +
+      "<span>אושרו וטרם נכנסו: " + approved.length + "</span>" +
+      "<span>" + esc(failedLabel) + "</span>" +
+      (ec && ec.available
+        ? "<span>" + (isLocked
+            ? "נעילה פעילה עד " + esc(fmtDate(lockedUntil))
+            : "אין נעילה פעילה") + "</span>"
+        : "") +
+    "</div>";
+  html += '<h2 style="margin-top:16px">מי בפנים (' + entered.length + ")</h2>";
+  if (!entered.length) html += '<p class="note">אף אחד עוד לא נכנס.</p>';
+  entered.slice().reverse().forEach(function(r){
+    var at = enteredAtOf(r, logTimes);
+    html += '<div class="entry-row"><span class="name" style="font-weight:800">' +
+      esc(r.name) + '</span> <span class="badge in">בפנים</span>' +
+      '<div class="meta">' + esc(r.course) +
+        (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
+        (at ? "<br>נכנס: " + esc(fmtDate(at))
+            : (r.created ? "<br>בקשה: " + esc(fmtDate(r.created)) : "")) +
+        (r.wm_id ? "<br>סימן מים: " + esc(r.wm_id) : "") +
+      "</div></div>";
+  });
+  html += '<h2 style="margin-top:16px">ניסיונות כושלים</h2>';
+  if (!ec) {
+    html += '<p class="note">בודק מול השרת…</p>';
+  } else if (!ec.available) {
+    html += '<p class="note">השרת הנוכחי עוד לא מדווח ניסיונות כושלים. ' +
+      'אחרי עדכון השרת של ההגנות יופיעו כאן כל ניסיון קוד שגוי, ' +
+      'נעילות של 30 דקות וזמני כניסה. מי שבפנים לא מושפע.</p>';
+  } else if (!failed.length) {
+    html += '<p class="note">לא נרשמו ניסיונות כושלים.</p>';
+  } else {
+    failed.slice(0, 30).forEach(function(e){
+      var dev = String(e.device || "");
+      html += '<div class="entry-row"><span class="badge ' +
+        (e.locked || e.kind === "locked_local" ? "lock" : "fail") + '">' +
+        (e.kind === "locked_local" ? "נעילה במכשיר"
+          : e.locked ? "ננעל ל־30 דקות" : "קוד שגוי") + "</span> " +
+        esc(fmtDate(e.t)) +
+        '<div class="meta">' +
+          (e.name ? esc(e.name) + (e.course ? " · " + esc(e.course) : "") + "<br>" : "") +
+          (e.count ? "ניסיונות מהמכשיר: " + esc(e.count) + "<br>" : "") +
+          (dev ? "מכשיר: " + esc(dev.slice(0, 8)) + "…" : "") +
+        "</div></div>";
+    });
+    if (failed.length > 30)
+      html += '<p class="note">מוצגים 30 האחרונים מתוך ' + failed.length + ".</p>";
+  }
+  html += '<div class="row"><button class="ghost" id="unlockBtn2">שחרור נעילת קוד</button></div>' +
+    '<p class="note">השחרור מבטל מיד נעילה של 30 דקות אחרי קודים שגויים. ' +
+    'מי שכבר בפנים לא מושפע ולא צריך קוד חדש.</p></div>';
+  box.innerHTML = html;
+  var b = $("unlockBtn2");
+  if (b) b.onclick = unlockRedeem;
+}
+function loadEntryCheck(){
+  return api({action:"entry_check"}).then(function(data){
+    entryCheck = (data && data.ok)
+      ? {available:true, attempts:data.attempts || {}, events:data.events || []}
+      : {available:false};
+  }).catch(function(){ entryCheck = {available:false}; })
+    .then(renderEntryCheck);
+}
+function unlockRedeem(){
+  if (!confirm("לשחרר את נעילת הקוד?")) return;
+  api({action:"unlock_redeem"}).then(function(data){
+    if (!data.ok) throw new Error(data.error || "error");
+    showMsg("נעילת הקוד שוחררה ✓", true);
+    loadEntryCheck();
+  }).catch(function(){
+    showMsg("השחרור נכשל. ייתכן שעדכון השרת של ההגנות טרם הופעל.");
+  });
+}
+
 function load(){
   showMsg("טוען…", true);
   return api({action:"list"}).then(function(data){
@@ -174,6 +286,8 @@ function load(){
     $("panel").classList.remove("hidden");
     $("msg").className = "msg";
     render();
+    renderEntryCheck();
+    loadEntryCheck();
   }).catch(function(e){
     if (e.message === "unauthorized") { noteAdminFailure(); showMsg("מפתח מנהל שגוי."); }
     else showMsg("הטעינה נכשלה. בדקו חיבור ונסו שוב.");
@@ -238,14 +352,7 @@ function noteAdminFailure(){
     localStorage.setItem(ADMIN_ATTEMPT_KEY, JSON.stringify(st));
   }catch(e){}
 }
-$("unlockBtn").onclick = function(){
-  api({action:"unlock_redeem"}).then(function(data){
-    if (!data.ok) throw new Error(data.error || "error");
-    showMsg("נעילת הקוד שוחררה ✓", true);
-  }).catch(function(){
-    showMsg("השחרור נכשל. ייתכן שעדכון השרת של ההגנות טרם הופעל.");
-  });
-};
+$("unlockBtn").onclick = unlockRedeem;
 $("loginBtn").onclick = function(){
   var lockMin = adminLockMin();
   if (lockMin > 0) { showMsg("יותר מדי ניסיונות שגויים. נסו שוב בעוד כ־" + lockMin + " דקות."); return; }
@@ -260,7 +367,7 @@ $("adminKey").addEventListener("keydown", function(e){
 $("refreshBtn").onclick = load;
 $("forgetBtn").onclick = function(){
   try { localStorage.removeItem(KEY_STORE); } catch(e){}
-  adminKey = ""; requests = [];
+  adminKey = ""; requests = []; entryCheck = null;
   $("panel").classList.add("hidden");
   $("login").classList.remove("hidden");
   $("adminKey").value = "";
