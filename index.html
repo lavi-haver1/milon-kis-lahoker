@@ -2585,36 +2585,53 @@ var CONTENT_MAIN_B64="1IH2VYxhgKcUu9P9ZUYM4+xhqCql1iCtdiGbVIYKiQAInTDaIU9lTOYYIi
  function redeemCode(code){
   errorEl.hidden=true;
   root.classList.add("gate-checking");
-  var cbName="gateCb"+Date.now();
-  var done=false;
-  var timer=window.setTimeout(function(){
-   if(done)return;done=true;
-   try{delete window[cbName]}catch(e){}
-   lockGate();
-   showError("הבדיקה לא הצליחה. בדקו חיבור לאינטרנט ונסו שוב — אם הקוד כבר נוצל, בקשו מלביא קוד חדש.");
-  },20000);
-  window[cbName]=function(r){
-   if(done)return;done=true;
-   window.clearTimeout(timer);
-   try{delete window[cbName]}catch(e){}
-   if(r&&r.ok&&r.content_key){
-    var key=normalizeKey(r.content_key);
-    var ok=false;
-    try{ok=b64ToBytes(key).length===32}catch(e){ok=false}
-    if(ok){tryActivate(key,r.token||null,"code");return}
+  /* בדפדפן שמחובר לחשבון גוגל אחר, script.google.com עלול להחזיר
+     דף שגיאה במקום JS והסקריפט נכשל (onerror) אף שהשרת תקין.
+     לכן מנסים כמה כתובות לאותו שרת: קודם /a/gmail.com/ (המעקף
+     המוכר לבעיה), אחר כך הכתובת הרגילה, ואז עם authuser=0. */
+  var agmail=GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/");
+  var attempts=[agmail,GATE_SERVER,agmail+"?authuser=0&",GATE_SERVER+"?authuser=0&"];
+  var transportFailed=false;
+  function attempt(i){
+   if(i>=attempts.length){
+    lockGate();
+    showError("הבדיקה לא הצליחה. בדקו חיבור לאינטרנט ונסו שוב — אם הקוד כבר נוצל, בקשו מלביא קוד חדש.");
+    return;
    }
-   lockGate();
-   showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
-  };
-  var sc=document.createElement("script");
-  sc.src=GATE_SERVER+"?action=redeem&code="+encodeURIComponent(code)+"&callback="+cbName;
-  sc.onerror=function(){
-   if(done)return;done=true;
-   window.clearTimeout(timer);
-   lockGate();
-   showError("הבדיקה לא הצליחה. בדקו חיבור לאינטרנט ונסו שוב.");
-  };
-  document.body.appendChild(sc);
+   var cbName="gateCb"+Date.now()+"_"+i;
+   var done=false;
+   function fail(){
+    if(done)return;done=true;
+    window.clearTimeout(timer);
+    try{delete window[cbName]}catch(e){}
+    transportFailed=true;
+    attempt(i+1);
+   }
+   var timer=window.setTimeout(fail,12000);
+   window[cbName]=function(r){
+    if(done)return;done=true;
+    window.clearTimeout(timer);
+    try{delete window[cbName]}catch(e){}
+    if(r&&r.ok&&r.content_key){
+     var key=normalizeKey(r.content_key);
+     var ok=false;
+     try{ok=b64ToBytes(key).length===32}catch(e){ok=false}
+     if(ok){tryActivate(key,r.token||null,"code");return}
+    }
+    lockGate();
+    if(transportFailed)
+     showError("הקוד לא נכון או שכבר נוצל בניסיון הקודם. בקשו מלביא קוד חדש ונסו שוב.");
+    else
+     showError("הקוד לא נכון או שכבר נוצל. בדקו את הקוד, ואם זה חוזר בקשו מלביא קוד חדש.");
+   };
+   var base=attempts[i];
+   var sep=base.indexOf("?")>=0?"":"?";
+   var sc=document.createElement("script");
+   sc.src=base+sep+"action=redeem&code="+encodeURIComponent(code)+"&callback="+cbName;
+   sc.onerror=fail;
+   document.body.appendChild(sc);
+  }
+  attempt(0);
  }
  (function(){
   var reqForm=document.getElementById("gateRequestForm");
@@ -2630,7 +2647,7 @@ var CONTENT_MAIN_B64="1IH2VYxhgKcUu9P9ZUYM4+xhqCql1iCtdiGbVIYKiQAInTDaIU9lTOYYIi
    }
    errorEl.hidden=true;
    try{
-    fetch(GATE_SERVER,{method:"POST",mode:"no-cors",
+    fetch(GATE_SERVER.replace("script.google.com/macros/","script.google.com/a/gmail.com/macros/"),{method:"POST",mode:"no-cors",
      body:new URLSearchParams({action:"request",name:name.trim(),course:course.trim(),phone:phone.trim()})})
      .catch(function(){});
    }catch(e){}
