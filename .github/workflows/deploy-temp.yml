@@ -1,7 +1,5 @@
 name: Deploy temp zip
-on:
-  push:
-    paths: ['github-app.zip']
+on: workflow_dispatch
 permissions:
   contents: write
   pages: write
@@ -15,8 +13,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh release download deploy-temp --pattern 'github-app.zip' --dir /tmp/dl
           rm -rf /tmp/extract && mkdir -p /tmp/extract
-          unzip -q github-app.zip -d /tmp/extract
+          unzip -q /tmp/dl/github-app.zip -d /tmp/extract
           SRC=/tmp/extract
           if [ ! -f "$SRC/index.html" ]; then
             FOUND=$(find "$SRC" -maxdepth 3 -name index.html -print -quit)
@@ -31,4 +30,5 @@ jobs:
           git add -A
           git commit -m "Deploy search fix no watermark"
           git push
+          gh release delete deploy-temp --yes --cleanup-tag || true
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
