@@ -53,6 +53,12 @@
   table.stats th,table.stats td{padding:7px 4px;border-top:1px solid #e3eaf5;text-align:center}
   table.stats th{color:#5a6b87}
   .period button.on{background:#16305c;color:#fff}
+  details.cat{margin:0 0 14px}
+  details.cat>summary{list-style:none;cursor:pointer;background:#16305c;color:#fff;border-radius:14px;padding:14px 16px;font-size:18px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
+  details.cat>summary::-webkit-details-marker{display:none}
+  details.cat>summary::after{content:"▸";font-size:20px}
+  details.cat[open]>summary::after{content:"▾"}
+  details.cat[open]>summary{border-radius:14px 14px 0 0;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -97,6 +103,15 @@ var analytics = null; /* null=טרם נטען; {available:false}=שרת טרם �
 var analyticsDays = 14; /* null=טרם נטען; {available:false}=שרת ישן; אחרת נתוני entry_check */
 
 function $(id){ return document.getElementById(id); }
+var openCats = {pending:true};
+function collapseBox(box, title){
+  var open = !!openCats[title];
+  box.innerHTML = '<details class="cat" data-cat="' + title + '"' + (open ? " open" : "") +
+    '><summary>' + title + '</summary>' +
+    box.innerHTML.replace(/<h2>[^<]*<\/h2>/, "") + "</details>";
+  var d = box.querySelector("details.cat");
+  if (d) d.addEventListener("toggle", function(){ openCats[title] = d.open; });
+}
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 function showMsg(text, ok){
@@ -159,7 +174,8 @@ function render(){
   var html = "";
   ["pending","approved","entered","rejected"].forEach(function(g){
     if (!groups[g].length) return;
-    html += "<h2>" + STATUS[g].title + " (" + groups[g].length + ")</h2>";
+    html += '<details class="cat" data-cat="' + g + '"' + (openCats[g] ? " open" : "") +
+      "><summary>" + STATUS[g].title + " (" + groups[g].length + ")</summary>";
     groups[g].slice().reverse().forEach(function(r){
       var phone = waPhone(r.phone);
       html += '<div class="card person">' +
@@ -182,8 +198,12 @@ function render(){
             : "") +
         "</div></div>";
     });
+    html += "</details>";
   });
   $("lists").innerHTML = html || '<div class="card">אין בקשות.</div>';
+  $("lists").querySelectorAll("details.cat").forEach(function(d){
+    d.addEventListener("toggle", function(){ openCats[d.getAttribute("data-cat")] = d.open; });
+  });
 }
 
 
@@ -267,6 +287,7 @@ function renderEntryCheck(){
     '<p class="note">השחרור מבטל מיד נעילה של 30 דקות אחרי קודים שגויים. ' +
     'מי שכבר בפנים לא מושפע ולא צריך קוד חדש.</p></div>';
   box.innerHTML = html;
+  collapseBox(box, "בדיקת כניסות");
   var b = $("unlockBtn2");
   if (b) b.onclick = unlockRedeem;
 }
@@ -317,13 +338,13 @@ function renderAnalytics(){
       return '<button class="ghost' + (analyticsDays === d ? " on" : "") +
         '" data-days="' + d + '">' + d + ' ימים</button>';
     }).join("") + "</div>";
-  if (!analytics) { box.innerHTML = head + '<p class="note">טוען נתונים…</p></div>'; bindPeriod(); return; }
+  if (!analytics) { box.innerHTML = head + '<p class="note">טוען נתונים…</p></div>'; collapseBox(box, "סטטיסטיקת שימוש"); bindPeriod(); return; }
   if (!analytics.available) {
     box.innerHTML = head +
       '<p class="note">הנתונים יופיעו אחרי עדכון השרת (פאץ׳ ההגנות והסטטיסטיקה). ' +
       'היישומון כבר אוסף אירועים אנונימיים במכשירי המשתמשים — בלי שמות, ' +
       'בלי תוכן אישי ובלי מה חיפשו — והם יישלחו כשהשרת יעודכן.</p></div>';
-    bindPeriod(); return;
+    collapseBox(box, "סטטיסטיקת שימוש"); bindPeriod(); return;
   }
   var a = analytics.data, days = a.days || [];
   var today = days.length ? days[days.length - 1] : {};
@@ -369,6 +390,7 @@ function renderAnalytics(){
   html += '<p class="note">אנונימי לגמרי: בלי שמות, טלפונים, קורס/תחנה, ' +
     'תוכן תיק אישי או שאילתות חיפוש. "מכשירים" הוא בקירוב — פתיחה ראשונה באותו יום במכשיר.</p></div>';
   box.innerHTML = html;
+  collapseBox(box, "סטטיסטיקת שימוש");
   bindPeriod();
 }
 function bindPeriod(){
