@@ -152,8 +152,7 @@ function render(){
           (r.revoked ? "בוטל" : STATUS[g].badge) + "</span></div>" +
         '<div class="meta">' + esc(r.course) +
           (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
-          (r.created ? "<br>" + esc(fmtDate(r.created)) : "") +
-          (r.wm_id ? "<br>סימן מים: " + esc(r.wm_id) : "") + "</div>" +
+          (r.created ? "<br>" + esc(fmtDate(r.created)) : "") + "</div>" +
         '<div class="row">' +
           '<button class="ghost" data-act="approve" data-id="' + esc(r.id) + '">' +
             (g === "pending" ? "אשר והוצא קוד" : "קוד חדש") + "</button>" +
@@ -221,7 +220,6 @@ function renderEntryCheck(){
         (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
         (at ? "<br>נכנס: " + esc(fmtDate(at))
             : (r.created ? "<br>בקשה: " + esc(fmtDate(r.created)) : "")) +
-        (r.wm_id ? "<br>סימן מים: " + esc(r.wm_id) : "") +
       "</div></div>";
   });
   html += '<h2 style="margin-top:16px">ניסיונות כושלים</h2>';
