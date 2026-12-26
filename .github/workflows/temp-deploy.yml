@@ -1,0 +1,43 @@
+name: temp-deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Deploy zip to root
+        run: |
+          set -euo pipefail
+          curl -fL -o /tmp/app.zip "https://github.com/lavi-haver1/milon-kis-lahoker/releases/download/temp-deploy-gate-20261226/github-app.zip"
+          ls -lh /tmp/app.zip
+          mkdir -p /tmp/extract
+          unzip -q /tmp/app.zip -d /tmp/extract
+          rm -rf /tmp/extract/__MACOSX
+          echo "Extracted top level:"
+          ls -la /tmp/extract
+          SRC=/tmp/extract
+          if [ ! -f "$SRC/index.html" ]; then
+            COUNT=$(find /tmp/extract -mindepth 1 -maxdepth 1 -type d | wc -l)
+            FILES=$(find /tmp/extract -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$COUNT" = "1" ] && [ "$FILES" = "0" ]; then
+              SRC=$(find /tmp/extract -mindepth 1 -maxdepth 1 -type d)
+            fi
+          fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          test -f "$SRC/index.html"
+          rsync -a --delete --exclude='.git/' "$SRC"/ ./
+          rm -rf __MACOSX .github/workflows/temp-deploy.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; exit 1; fi
+          git commit -m "Deploy gate move"
+          git push origin HEAD:main
