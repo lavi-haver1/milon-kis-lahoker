@@ -85,6 +85,7 @@
       </div>
     </div>
     <div id="codeBox"></div>
+    <div id="pendingList"></div>
     <div id="analytics"></div>
     <div id="entryCheck"></div>
     <div id="lists"></div>
@@ -171,14 +172,22 @@ function render(){
     "<span>ממתינים: " + groups.pending.length + "</span>" +
     "<span>אושרו: " + groups.approved.length + "</span>" +
     "<span>בפנים: " + groups.entered.length + "</span>";
+  /* ממתינים לאישור: תמיד בראש, תמיד גלוי ופתוח — גם כשאין ממתינים (0) */
+  openCats.pending = true;
+  var pendingHtml = '<details class="cat" data-cat="pending" open>' +
+    "<summary>" + STATUS.pending.title + " (" + groups.pending.length + ")</summary>" +
+    (groups.pending.length ? "" :
+      '<div class="card">אין ממתינים לאישור כרגע.</div>');
   var html = "";
   ["pending","approved","entered","rejected"].forEach(function(g){
-    if (!groups[g].length) return;
-    html += '<details class="cat" data-cat="' + g + '"' + (openCats[g] ? " open" : "") +
-      "><summary>" + STATUS[g].title + " (" + groups[g].length + ")</summary>";
+    if (g !== "pending" && !groups[g].length) return;
+    if (g !== "pending") {
+      html += '<details class="cat" data-cat="' + g + '"' + (openCats[g] ? " open" : "") +
+        "><summary>" + STATUS[g].title + " (" + groups[g].length + ")</summary>";
+    }
     groups[g].slice().reverse().forEach(function(r){
       var phone = waPhone(r.phone);
-      html += '<div class="card person">' +
+      var card = '<div class="card person">' +
         '<div class="name">' + esc(r.name) + ' <span class="badge">' +
           (r.revoked ? "בוטל" : STATUS[g].badge) + "</span></div>" +
         '<div class="meta">' + esc(r.course) +
@@ -197,12 +206,18 @@ function render(){
             ? '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + phone + '">וואטסאפ</a>'
             : "") +
         "</div></div>";
+      if (g === "pending") pendingHtml += card; else html += card;
     });
-    html += "</details>";
+    if (g === "pending") pendingHtml += "</details>"; else html += "</details>";
   });
-  $("lists").innerHTML = html || '<div class="card">אין בקשות.</div>';
-  $("lists").querySelectorAll("details.cat").forEach(function(d){
-    d.addEventListener("toggle", function(){ openCats[d.getAttribute("data-cat")] = d.open; });
+  $("pendingList").innerHTML = pendingHtml;
+  $("lists").innerHTML = html;
+  document.querySelectorAll("#pendingList details.cat, #lists details.cat").forEach(function(d){
+    d.addEventListener("toggle", function(){
+      /* ממתינים נשאר פתוח תמיד */
+      if (d.getAttribute("data-cat") === "pending") { d.open = true; openCats.pending = true; return; }
+      openCats[d.getAttribute("data-cat")] = d.open;
+    });
   });
 }
 
@@ -457,7 +472,7 @@ function approve(id){
   }).catch(function(){ showMsg("האישור נכשל. נסו שוב."); });
 }
 
-$("lists").addEventListener("click", function(e){
+$("panel").addEventListener("click", function(e){
   var btn = e.target.closest("button[data-act]");
   if (!btn) return;
   var act = btn.getAttribute("data-act"), id = btn.getAttribute("data-id");
