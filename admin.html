@@ -189,7 +189,8 @@ function render(){
       var phone = waPhone(r.phone);
       var card = '<div class="card person">' +
         '<div class="name">' + esc(r.name) + ' <span class="badge">' +
-          (r.revoked ? "בוטל" : STATUS[g].badge) + "</span></div>" +
+          (r.revoked ? "בוטל" : STATUS[g].badge) + "</span>" +
+          (r.staff ? ' <span class="badge">סגל · מפת הנצחה</span>' : "") + "</div>" +
         '<div class="meta">' + esc(r.course) +
           (r.phone ? "<br>טלפון: " + esc(r.phone) : "") +
           (r.created ? "<br>" + esc(fmtDate(r.created)) : "") + "</div>" +
@@ -202,6 +203,9 @@ function render(){
           (g === "entered" || g === "approved"
             ? '<button class="danger" data-act="revoke" data-id="' + esc(r.id) + '">בטל גישה</button>'
             : "") +
+          '<button class="ghost" data-act="staff" data-staff="' + (r.staff ? "1" : "0") +
+            '" data-id="' + esc(r.id) + '">' +
+            (r.staff ? "הסר מסגל" : "סמן כסגל (מפת הנצחה)") + "</button>" +
           (phone
             ? '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + phone + '">וואטסאפ</a>'
             : "") +
@@ -477,6 +481,20 @@ $("panel").addEventListener("click", function(e){
   if (!btn) return;
   var act = btn.getAttribute("data-act"), id = btn.getAttribute("data-id");
   if (act === "approve") { approve(id); return; }
+  if (act === "staff") {
+    var toStaff = btn.getAttribute("data-staff") !== "1";
+    if (!confirm(toStaff
+      ? "לסמן כסגל? רק המכשיר המאושר של המספר הזה יראה את מפת ההנצחה."
+      : "להסיר מהסגל? מפת ההנצחה תיעלם מהמכשיר שלו אחרי רענון.")) return;
+    api({action:"set_staff", id:id, staff:toStaff ? "1" : "0"}).then(function(data){
+      if (!data.ok) throw new Error(data.error || "error");
+      showMsg(toStaff ? "סומן כסגל ✓" : "הוסר מהסגל.", true);
+      load();
+    }).catch(function(){
+      showMsg("הסימון נכשל. ייתכן שעדכון השרת (סגל) טרם הופעל.");
+    });
+    return;
+  }
   var q = act === "reject" ? "לדחות את הבקשה?" : "לבטל את הגישה של המשתמש הזה?";
   if (!confirm(q)) return;
   api({action:act, id:id}).then(function(data){
