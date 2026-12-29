@@ -1,0 +1,30 @@
+name: temp-deploy
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy admin.html from zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          gh release download temp-deploy-20261229-1508 --pattern 'github-app.zip' --dir /tmp/zipdl
+          mkdir -p /tmp/unzipped
+          unzip -o /tmp/zipdl/github-app.zip -d /tmp/unzipped
+          found=$(find /tmp/unzipped -name 'admin.html' -not -path '*/__MACOSX/*' | head -n 1)
+          test -n "$found"
+          cp "$found" admin.html
+          gh release delete temp-deploy-20261229-1508 --yes --cleanup-tag
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm .github/workflows/deploy.yml
+          git add admin.html
+          git commit -m 'Deploy admin.html from zip'
+          git push
