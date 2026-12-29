@@ -1,0 +1,31 @@
+name: Deploy index
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and commit index.html
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          curl -fL "https://github.com/lavi-haver1/milon-kis-lahoker/releases/download/deploy-20261229-1601/github-app.zip" -o /tmp/app.zip
+          rm -rf /tmp/extract && mkdir -p /tmp/extract
+          unzip -q /tmp/app.zip -d /tmp/extract
+          if [ -f /tmp/extract/index.html ]; then SRC=/tmp/extract/index.html; else SRC=$(find /tmp/extract -name index.html -printf '%d %p\n' | sort -n | head -1 | cut -d' ' -f2-); fi
+          test -n "$SRC" && test -s "$SRC"
+          cp "$SRC" index.html
+          ls -l index.html
+          gh release delete deploy-20261229-1601 --yes --cleanup-tag || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f .github/workflows/deploy.yml
+          git add index.html
+          git commit -m "Deploy index.html" || echo "No changes to commit"
+          git push
