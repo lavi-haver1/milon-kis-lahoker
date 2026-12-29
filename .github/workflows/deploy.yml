@@ -1,0 +1,24 @@
+name: Deploy
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download deploy-20261229-1739 -p github-app.zip
+          unzip -o github-app.zip index.html
+          rm github-app.zip .github/workflows/deploy.yml
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git commit -m "Deploy index.html"
+          git push
+          gh release delete deploy-20261229-1739 --yes --cleanup-tag
